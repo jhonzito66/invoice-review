@@ -41,8 +41,12 @@ export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = f
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
     })
-    // Browsers send Origin with every cross-site POST. Without one it is not a browser, for example curl.
     const { origin, host } = request.headers
+    // A hostile domain can resolve to 127.0.0.1. The browser then treats this server as part of that site, but still sends its name.
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) {
+      throw new HttpError(403, 'unknown_host', 'Open this app at localhost.')
+    }
+    // Browsers send Origin with every cross-site POST. Without one it is not a browser, for example curl.
     if (!['GET', 'HEAD'].includes(request.method) && origin !== undefined && origin.replace(/^https?:\/\//, '') !== host) {
       throw new HttpError(403, 'cross_site', 'Requests from other websites are refused.')
     }

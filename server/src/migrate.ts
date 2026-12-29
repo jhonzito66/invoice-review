@@ -25,7 +25,7 @@ export async function migrate(pool: pg.Pool): Promise<void> {
 
 if (import.meta.main) {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set')
-  const pool = createPool(process.env.DATABASE_URL)
+  const pool = createPool(process.env.DATABASE_URL, {})
   await migrate(pool)
   await pool.end()
 }

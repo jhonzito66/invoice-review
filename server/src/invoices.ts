@@ -3,6 +3,7 @@ import type pg from 'pg'
 import { z } from 'zod'
 import type { Deps } from './app.ts'
 import { checkInvoice } from './checks.ts'
+import { transaction } from './db.ts'
 import { model } from './extractor.ts'
 import { sha256 } from './samples.ts'
 import type { CheckResult, Fields, HistoryEvent, InvoiceDetail, InvoiceSummary, Meta } from './schema.ts'
@@ -103,12 +104,16 @@ export function invoiceRoutes(app: FastifyInstance, { pool, samples, mode }: Dep
     const query = statusFilter.safeParse(request.query)
     if (!query.success) throw new HttpError(400, 'invalid_status', 'This status does not exist.')
     const { rows } = await pool.query(
-      `SELECT invoices.id, created_at AS "createdAt", status, file_name AS "fileName",
+      // Limit first: taking values out of the JSON of every invoice is slow.
+      `SELECT newest.id, created_at AS "createdAt", status, file_name AS "fileName",
          coalesce(suppliers.name, fields->>'supplierName') AS "supplierName",
          fields->>'invoiceNumber' AS "invoiceNumber", fields->>'currency' AS currency, fields->>'total' AS total
-       FROM invoices LEFT JOIN suppliers ON suppliers.id = supplier_id
-       WHERE $1::text IS NULL OR status = $1
-       ORDER BY created_at DESC, invoices.id LIMIT 100`, [query.data.status])
+       FROM (
+         SELECT id, created_at, status, file_name, fields, supplier_id FROM invoices
+         WHERE $1::text IS NULL OR status = $1
+         ORDER BY created_at DESC, id LIMIT 100
+       ) newest LEFT JOIN suppliers ON suppliers.id = supplier_id
+       ORDER BY created_at DESC, newest.id`, [query.data.status])
     return rows
   })
 
@@ -125,18 +130,22 @@ export function invoiceRoutes(app: FastifyInstance, { pool, samples, mode }: Dep
 
   app.get('/api/invoices/:id', async (request): Promise<InvoiceDetail> => {
     const id = invoiceId(request)
-    const { rows: [invoice] } = await pool.query(
-      `SELECT id, created_at AS "createdAt", status, version, file_name AS "fileName", file_type AS "fileType",
-         last_error AS "lastError", extraction, extraction_meta AS "extractionMeta", fields, supplier_id AS "supplierId",
-         decided_by AS "decidedBy", decided_at AS "decidedAt", decision_reason AS "decisionReason"
-       FROM invoices WHERE id = $1`, [id])
-    if (!invoice) throw notFound()
-    const { rows: history } = await pool.query<HistoryEvent>(
-      `SELECT id, at, actor_type AS "actorType", actor, type, detail FROM audit_events WHERE invoice_id = $1 ORDER BY id`, [id])
-    // A decided invoice keeps the checks as they were. The decision saves them in its event.
-    const decision = history.find(({ type }) => type === 'approved' || type === 'rejected')
-    const checks = (decision?.detail.checks as CheckResult[] | undefined) ?? await currentChecks(pool, invoice)
-    return { ...invoice, checks, history }
+    return transaction(pool, async (client) => {
+      // One snapshot, so that a decision made meanwhile cannot show in the history but not in the status.
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+      const { rows: [invoice] } = await client.query(
+        `SELECT id, created_at AS "createdAt", status, version, file_name AS "fileName", file_type AS "fileType",
+           last_error AS "lastError", extraction, extraction_meta AS "extractionMeta", fields, supplier_id AS "supplierId",
+           decided_by AS "decidedBy", decided_at AS "decidedAt", decision_reason AS "decisionReason"
+         FROM invoices WHERE id = $1`, [id])
+      if (!invoice) throw notFound()
+      const { rows: history } = await client.query<HistoryEvent>(
+        `SELECT id, at, actor_type AS "actorType", actor, type, detail FROM audit_events WHERE invoice_id = $1 ORDER BY id`, [id])
+      // A decided invoice keeps the checks as they were. The decision saves them in its event.
+      const decision = history.find(({ type }) => type === 'approved' || type === 'rejected')
+      const checks = (decision?.detail.checks as CheckResult[] | undefined) ?? await currentChecks(client, invoice)
+      return { ...invoice, checks, history }
+    })
   })
 
   app.get('/api/invoices/:id/file', async (request, reply) => {

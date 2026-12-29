@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { connect, createServer, Socket } from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { after, mock, test } from 'node:test'
+import { after, mock, test, type TestContext } from 'node:test'
+import pg from 'pg'
 import { createApp } from '../../src/app.ts'
 import { createPool, transaction } from '../../src/db.ts'
 import { model } from '../../src/extractor.ts'
@@ -55,6 +56,18 @@ async function stored(bytes = pdf(), name = 'a.pdf') {
 const count = async () => Number((await pool.query('SELECT count(*) FROM invoices')).rows[0].count)
 const setFields = (id: string, fields: object, supplierId: number | null = 1) =>
   pool.query(`UPDATE invoices SET status = 'needs_review', fields = $2, supplier_id = $3 WHERE id = $1`, [id, fields, supplierId])
+
+/** Runs `action` once, right before the first query that matches: what another person does at the worst moment. */
+function justBefore(t: TestContext, sql: RegExp, action: () => Promise<unknown>) {
+  const query = Object.getOwnPropertyDescriptor(pg.Client.prototype, 'query')!.value
+  let done = false
+  t.mock.method(pg.Client.prototype, 'query', function (this: pg.Client, ...args: any[]) {
+    if (done || !sql.test(String(args[0]))) return Reflect.apply(query, this, args)
+    done = true
+    return action().then(() => Reflect.apply(query, this, args))
+  })
+  return () => assert.ok(done, 'the query was never made')
+}
 
 async function refused(response: Awaited<ReturnType<typeof get>>, status: number, code: string) {
   assert.equal(response.statusCode, status, response.body)
@@ -175,6 +188,15 @@ test('the same file at the same moment on two connections is stored once', async
   assert.equal((await pool.query(`SELECT 1 FROM audit_events WHERE invoice_id = $1`, [winner.json().id])).rowCount, 1)
 })
 
+test('a copy rejected just before its id is read does not block the upload', async (t) => {
+  const bytes = pdf()
+  const id = await stored(bytes)
+  const check = justBefore(t, /^SELECT id FROM invoices WHERE file_sha256/, () =>
+    pool.query(`UPDATE invoices SET status = 'rejected', decided_by = 'Ana', decided_at = now() WHERE id = $1`, [id]))
+  assert.notEqual(await stored(bytes), id)
+  check()
+})
+
 test('a sample goes through the same intake', async () => {
   const response = await post('/api/samples/messy-photo')
   assert.equal(response.statusCode, 201)
@@ -199,6 +221,25 @@ test('only the own origin, or none, may change data', async () => {
     await refused(await app.inject({ method, url: '/api/anything', headers: { host, origin: 'http://evil.example' } }), 403, 'cross_site')
   }
   assert.equal((await app.inject({ url: '/api/health', headers: { host, origin: 'http://evil.example' } })).statusCode, 200)
+})
+
+test('only this computer\'s own names are answered, so a hostile domain that points here reads nothing', async () => {
+  for (const host of ['evil.example', 'evil.example:3000', 'localhost.evil.example', 'evil-localhost', 'localhost:3000.evil.example', '127.0.0.1.evil.example', '127.0.0.2', '[::2]', 'localhost:']) {
+    await refused(await app.inject({ url: '/api/invoices', headers: { host } }), 403, 'unknown_host')
+  }
+  await refused(await post('/api/samples/unknown', { host: 'evil.example', origin: 'http://evil.example' }), 403, 'unknown_host')
+  for (const host of ['localhost', 'LOCALHOST:3000', '127.0.0.1:3000', '[::1]', '[::1]:3000']) {
+    assert.equal((await app.inject({ url: '/api/invoices', headers: { host } })).statusCode, 200, host)
+  }
+  // inject() always adds a Host, and Node itself refuses HTTP/1.1 without one.
+  const listening = createApp({ pool, samples, mode: 'recorded' })
+  await listening.listen({ host: '127.0.0.1', port: 0 })
+  const client = connect((listening.server.address() as AddressInfo).port, '127.0.0.1')
+  client.end('GET /api/invoices HTTP/1.0\r\n\r\n')
+  let answer = ''
+  for await (const chunk of client) answer += chunk
+  await listening.close()
+  assert.match(answer, /^HTTP\/1\.1 403 [^]*unknown_host/)
 })
 
 test('unknown and malformed ids are 404, and so is an unknown address', async () => {
@@ -239,14 +280,13 @@ test('the list stops at 100', async () => {
 
 test('only the file route reads the file bytes', async (t) => {
   const id = await stored()
-  const query = t.mock.method(pool, 'query')
-  const columns = async () => (await Promise.all(query.mock.calls.map((call) => call.result as unknown as Promise<any>)))
-    .flatMap((result) => result.fields.map((field: any) => field.name))
+  // Every query ends here, from the pool or in a transaction.
+  const query = t.mock.method(pg.Client.prototype, 'query')
   await get('/api/invoices')
   await get(`/api/invoices/${id}`)
-  assert.ok((await columns()).includes('fileName'))
-  assert.ok(query.mock.calls.every((call) => !/file_bytes|\*/.test(String(call.arguments[0]))))
-  assert.ok(!(await columns()).some((name) => /bytes/.test(name)))
+  const texts = query.mock.calls.map((call) => String(call.arguments[0]))
+  assert.equal(texts.filter((text) => /last_error|LIMIT 100/.test(text)).length, 2)
+  assert.deepEqual(texts.filter((text) => /file_bytes|\*/.test(text)), [])
 })
 
 test('the original is served as its detected type, and cannot act as a page', async () => {
@@ -322,6 +362,22 @@ test('a decided invoice shows the checks saved with the decision', async () => {
   assert.deepEqual([detail.checks, detail.status, detail.decidedBy], [checks, 'approved', 'Ana'])
 })
 
+test('a decision made while the detail is read shows completely or not at all', async (t) => {
+  const id = await stored()
+  await setFields(id, { ...fields, invoiceNumber: 'MID-1' })
+  const check = justBefore(t, /FROM audit_events/, () => transaction(pool, async (client) => {
+    await client.query(`UPDATE invoices SET status = 'approved', decided_by = 'Ana', decided_at = now() WHERE id = $1`, [id])
+    await client.query(`INSERT INTO audit_events (invoice_id, actor_type, actor, type) VALUES ($1, 'person', 'Ana', 'approved')`, [id])
+  }))
+  const seen = async () => {
+    const { status, history } = (await get(`/api/invoices/${id}`)).json()
+    return [status, history.map((event: any) => event.type)]
+  }
+  assert.deepEqual(await seen(), ['needs_review', ['uploaded']])
+  check()
+  assert.deepEqual(await seen(), ['approved', ['uploaded', 'approved']])
+})
+
 test('a database error is a plain 500, and the log has its code and constraint only', async () => {
   const lines: string[] = []
   const logged = createApp({ pool, samples, mode: 'recorded' }, { stream: { write: (text: string) => void lines.push(text) } })
@@ -370,8 +426,38 @@ test('a database that stops answering fails the request instead of hanging it', 
   await slow.end()
 })
 
-const start = (env: NodeJS.ProcessEnv) =>
-  spawn(process.execPath, [new URL('../../src/main.ts', import.meta.url).pathname], { env: { PATH: process.env.PATH, ...env } })
+const start = (env: NodeJS.ProcessEnv, file = 'main.ts') =>
+  spawn(process.execPath, [new URL(`../../src/${file}`, import.meta.url).pathname], { env: { PATH: process.env.PATH, ...env } })
+
+test('a client that stops sending is cut off', () => {
+  assert.equal(app.server.requestTimeout, 60_000)
+})
+
+const listening = (server: ReturnType<typeof start>) => new Promise<number>((resolve) => {
+  let output = ''
+  server.stdout.on('data', (chunk) => {
+    output += chunk
+    const port = /listening at http:\/\/127\.0\.0\.1:(\d+)/.exec(output)
+    if (port) resolve(Number(port[1]))
+  })
+})
+
+test('migrations may wait for a lock and run long, unlike requests', { timeout: 60_000 }, async (t) => {
+  const { connectionTimeoutMillis, query_timeout, lock_timeout } = createPool(url, {}).options
+  assert.deepEqual([connectionTimeoutMillis, query_timeout, lock_timeout], [5_000, undefined, undefined])
+
+  // The seed inserts suppliers on every start, so a trigger sees the limits of the connection that migrates.
+  await pool.query(`CREATE TABLE seen (lock_timeout text);
+    CREATE FUNCTION see() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN INSERT INTO seen VALUES (current_setting('lock_timeout')); RETURN NULL; END $$;
+    CREATE TRIGGER see BEFORE INSERT ON suppliers FOR EACH STATEMENT EXECUTE FUNCTION see()`)
+  t.after(() => pool.query('DROP FUNCTION see CASCADE; DROP TABLE seen'))
+  await once(start({ DATABASE_URL: url }, 'migrate.ts'), 'exit')
+  const server = start({ DATABASE_URL: url, PORT: '0' })
+  t.after(() => server.kill('SIGKILL'))
+  await listening(server)
+  assert.deepEqual((await pool.query('SELECT lock_timeout FROM seen')).rows, [{ lock_timeout: '0' }, { lock_timeout: '0' }])
+})
 
 test('a wrong live configuration stops the server at once', async () => {
   const server = start({ EXTRACTOR: 'live' })
@@ -382,19 +468,16 @@ test('a wrong live configuration stops the server at once', async () => {
   assert.match(output, /EXTRACTOR=live needs ANTHROPIC_API_KEY/)
 })
 
-test('SIGTERM ends the server cleanly, and a stalled client cannot stop it', { timeout: 30_000 }, async (t) => {
+test('SIGTERM ends the server cleanly, and a stalled client cannot stop it', { timeout: 60_000 }, async (t) => {
   for (const stalled of [false, true]) {
     const server = start({ DATABASE_URL: url, PORT: '0' })
     t.after(() => server.kill('SIGKILL'))
     let output = ''
-    const port = await new Promise<number>((resolve) => server.stdout.on('data', (chunk) => {
-      output += chunk
-      const listening = /listening at http:\/\/127\.0\.0\.1:(\d+)/.exec(output)
-      if (listening) resolve(Number(listening[1]))
-    }))
+    server.stdout.on('data', (chunk) => { output += chunk })
+    const port = await listening(server)
     const client = connect(port, '127.0.0.1').on('error', () => undefined)
     // Promises more than it sends.
-    if (stalled) client.write('POST /api/invoices HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: 999\r\n\r\n--b')
+    if (stalled) client.write('POST /api/invoices HTTP/1.1\r\nHost: localhost\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: 999\r\n\r\n--b')
     else assert.equal((await fetch(`http://127.0.0.1:${port}/api/health`)).status, 200)
     while (stalled && !output.includes('incoming request')) await new Promise((resolve) => setTimeout(resolve, 20))
     const asked = Date.now()

@@ -1,8 +1,11 @@
 import pg from 'pg'
 
-export function createPool(connectionString: string): pg.Pool {
-  // A database that stops answering must fail a request, not hang it. Each limit can be changed in the connection string.
-  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 5_000, lock_timeout: 5_000, query_timeout: 10_000 })
+// A database that stops answering must fail a request, not hang it. Each limit can be changed in the connection string.
+const requestLimits = { lock_timeout: 5_000, query_timeout: 10_000 }
+
+/** Migrations pass {} as limits: they wait for each other, and one may run long. */
+export function createPool(connectionString: string, limits: Partial<typeof requestLimits> = requestLimits): pg.Pool {
+  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 5_000, ...limits })
   // Without listeners, a dropped connection would end the process. The pool replaces the client,
   // and a query that was running still rejects.
   const logDropped = (error: Error) => console.error('Database connection lost:', error.message)

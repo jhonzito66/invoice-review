@@ -6,8 +6,10 @@ import { loadSamples } from './samples.ts'
 
 const { mode } = extractorConfig() // First: a wrong configuration must stop the start.
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set')
+const setup = createPool(process.env.DATABASE_URL, {})
+await migrate(setup)
+await setup.end()
 const pool = createPool(process.env.DATABASE_URL)
-await migrate(pool)
 const app = createApp({ pool, samples: await loadSamples(), mode }, true)
 
 async function stop() {

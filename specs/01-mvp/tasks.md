@@ -75,6 +75,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** AC9 (two connections at once), AC15 and the API part of AC14 and AC16 are tested; a sample goes from upload to approved with `curl` alone.
 - **Depends on:** T07, T08
 - **Design note:** History events about lines store the line number and description, because a line can be removed later.
+- **Note:** Save the checks as `detail.checks` of the `approved` or `rejected` event. Without them the invoice detail silently shows today's checks instead of those at the decision.
 
 ## Phase 3: Web
 
@@ -84,6 +85,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** A sample goes from click to "Needs review" without a reload; the screen works with the keyboard only and at 360 px.
 - **Depends on:** T07
 - **Design note:** Build from [design.md](design.md): tokens, components, Inbox. It adds two files: `web/src/fonts/atkinson-hyperlegible-next-latin.woff2` and `web/src/fonts/OFL.txt`. They are committed, not an npm dependency.
+- **Note:** In `vite.config.ts` use the object form of the proxy, `{ target, changeOrigin: false }`. The short form changes `Host`, and then every POST gets 403.
 
 ### T11 - Review screen, reading [P with T13]
 - **Files:** `web/src/Review.tsx`, `web/src/DocumentPane.tsx`, `web/src/FieldsForm.tsx` (read-only), `web/src/History.tsx`, `web/src/main.tsx`, `web/src/styles.css`
@@ -104,6 +106,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Build the web app, run the server as a non-root user, health checks, ports on `127.0.0.1`, environment pass-through. CI job 2 builds and waits for health.
 - **Done when:** From a clean clone without `.env`, `docker compose up` serves the app in recorded mode; data survives a restart; no key is stored in the image.
 - **Depends on:** T09, T10
+- **Note:** The health check must call `localhost`: the server refuses any other `Host` with 403.
 
 ### T14 - End-to-end and accessibility tests
 - **Files:** `web/playwright.config.ts`, `web/e2e/review.spec.ts`, `web/e2e/a11y.spec.ts`, `.github/workflows/ci.yml`
