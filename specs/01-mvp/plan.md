@@ -183,7 +183,8 @@ output, so replay goes through the same stop-reason check, JSON parse and Zod pa
   one constant (Q1). Thinking stays at the model's default: it cannot be turned off on Opus 5.6, and it counts toward `max_tokens`.
 - The file goes as a base64 `document` (PDF) or `image` block, before a short text instruction.
 - Before the paid call, `messages.countTokens` refuses anything above 60,000 input tokens, which also bounds page count.
-- Client timeouts: 90 s with one SDK retry for the read, 15 s with one retry for the count. Together they fit in the 5-minute lease.
+- Client timeouts: 90 s for the read and 15 s for the count, with no SDK retries, so three worker attempts never make more than three
+  paid calls and one attempt always fits in the 5-minute lease.
 
 | Outcome | Action |
 |---|---|
