@@ -15,8 +15,8 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      # localhost: the server refuses other Host names.
-      test: wget -q -O /dev/null http://localhost:3000/api/health
+      # Not "localhost": wget tries only its IPv6 address, and the server listens on IPv4. A Host other than these two gets 403.
+      test: wget -q -O /dev/null http://127.0.0.1:3000/api/health
       interval: 5s
       timeout: 5s
       retries: 5
