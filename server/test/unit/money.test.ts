@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatMinor, isCurrency, multiply, toMinor } from '../../src/money.ts'
+import { formatMinor, isCurrency, multiply, sameDecimal, toMinor } from '../../src/money.ts'
 
 test('decimal strings become exact minor units', () => {
   assert.equal(toMinor('0.1', 'USD')! + toMinor('0.2', 'USD')!, toMinor('0.3', 'USD'))
@@ -19,6 +19,13 @@ test('decimals beyond the currency are refused, unless they are zeros', () => {
   assert.equal(toMinor('1500', 'JPY'), 1500n)
   assert.equal(toMinor('1500.00', 'JPY'), 1500n)
   assert.equal(toMinor('1500.5', 'JPY'), null)
+})
+
+test('decimals are the same by value, not by spelling', () => {
+  for (const [a, b] of [['4.2', '4.20'], ['60', '60.000'], ['007', '7'], ['-0', '0.00']] as const) assert.ok(sameDecimal(a, b), `${a} ${b}`)
+  for (const [a, b] of [['4.2', '4.21'], ['42', '4.2'], ['-1', '1'], ['90071992547409.93', '90071992547409.92']] as const) {
+    assert.ok(!sameDecimal(a, b), `${a} ${b}`)
+  }
 })
 
 test('a malformed decimal throws instead of becoming an amount', () => {

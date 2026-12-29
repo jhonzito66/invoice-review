@@ -4,7 +4,8 @@ import { sha256 } from './samples.ts'
 import { type Extraction, type ExtractionMeta, extractionSchema } from './schema.ts'
 
 export const model = 'claude-opus-5-6'
-const maxInputTokens = 60_000
+export const maxInputTokens = 60_000
+export const maxOutputTokens = 16_000
 
 export type InvoiceFile = { bytes: Buffer; type: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' }
 
@@ -124,7 +125,7 @@ export async function askClaude(client: Anthropic, file: InvoiceFile): Promise<A
   try {
     const { input_tokens } = await client.messages.countTokens(request, { timeout: 15_000, maxRetries: 0 })
     if (input_tokens > maxInputTokens) return fail('too_many_tokens')
-    const message = await client.messages.create({ ...request, max_tokens: 16_000 }, { timeout: 240_000, maxRetries: 0 })
+    const message = await client.messages.create({ ...request, max_tokens: maxOutputTokens }, { timeout: 240_000, maxRetries: 0 })
     return {
       origin: 'live',
       model: message.model,
