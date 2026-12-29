@@ -23,3 +23,9 @@ If a review found nothing, the row says so.
 
 | Task | PR | Review findings | What changed | Not verified |
 |---|---|---|---|---|
+| T01 | [PR 1](https://github.com/jhonzito66/invoice-review/pull/1) | Hooks lint rule missing; `npm test` passed with no tests | Both fixed. The first fix for the second one did not work and was replaced | PostgreSQL in a test, which starts with T02 |
+| T02 | [PR 2](https://github.com/jhonzito66/invoice-review/pull/2) | A non-breaking space let the same invoice be approved twice; five smaller ones | All fixed | Two approvals at the same time (T09) |
+| T03 | [PR 4](https://github.com/jhonzito66/invoice-review/pull/4) | Three rules without a test; "Model read" could show another line's value | Tests added; lines now have ids | The real API accepting the schema |
+| T04 | [PR 5](https://github.com/jhonzito66/invoice-review/pull/5) | No separate review. The orchestrating agent recalculated every amount with its own script | Nothing | PDF viewers, and how a real model reads the samples |
+| T05 | [PR 6](https://github.com/jhonzito66/invoice-review/pull/6) | One supplier's name with another's tax ID passed every check | The check now compares with the whole supplier list | The routes that will call it |
+| T06 | [PR 7](https://github.com/jhonzito66/invoice-review/pull/7) | A long invoice could time out, and possibly be billed, three times | Longer limit, and no retry when it cannot help | Any real API call |
