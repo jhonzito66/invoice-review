@@ -15,6 +15,8 @@ type Input = {
 
 const isMissing = (value: string | null): value is null => key(value) === ''
 const isDecimal = (value: string | null): value is string => value !== null && decimalPattern.test(value)
+/** "Example Inc." already ends with a full stop. */
+const endOfSentence = (name: string) => name.replace(/\.?$/, '.')
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
 /** Milliseconds, or NaN if it is not a date. */
@@ -84,7 +86,7 @@ export function checkInvoice({ fields, supplier, items, others, today }: Input):
   check('supplier_agrees', 'needs_reason', (fail) => {
     const name = isMissing(fields.supplierName) ? fields.supplierTaxId : fields.supplierName
     if (!supplier || isMissing(name)) return false
-    if (!agrees(fields, supplier)) fail('supplierId', `The document says ${name}, but you chose ${supplier.name}.`)
+    if (!agrees(fields, supplier)) fail('supplierId', `The document says ${name}, but you chose ${endOfSentence(supplier.name)}`)
     return true
   })
 
@@ -146,7 +148,7 @@ export function checkInvoice({ fields, supplier, items, others, today }: Input):
     if (!supplier || !lines.length) return false
     for (const line of lines) {
       if (!matchesItem(line, items)) {
-        fail(`lines.${line.id}.${isMissing(line.sku) ? 'description' : 'sku'}`, `This line does not match a catalogue item of ${supplier.name}.`)
+        fail(`lines.${line.id}.${isMissing(line.sku) ? 'description' : 'sku'}`, `This line does not match a catalogue item of ${endOfSentence(supplier.name)}`)
       }
     }
     return true

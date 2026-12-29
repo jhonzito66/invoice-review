@@ -83,6 +83,7 @@ test('supplier agrees: the document shows its name, alias or tax ID', () => {
   fails({ supplierName: 'NORTHLIGHT paper\u00a0ltd' }, [])
   fails({ supplierName: 'Other', supplierTaxId: '00-0000011' }, [])
   fails({ supplierName: 'Other' }, [['supplier_agrees', 'supplierId', 'The document says Other, but you chose Northlight Paper Ltd.']])
+  fails({ supplierName: 'Other' }, [['supplier_agrees', 'supplierId', 'The document says Other, but you chose Example Inc.']], { supplier: { ...supplier, name: 'Example Inc.' } })
   fails({ supplierName: null, supplierTaxId: '99' }, [
     ['required', 'supplierName', 'Enter the supplier name.'],
     ['supplier_agrees', 'supplierId', 'The document says 99, but you chose Northlight Paper Ltd.'],
