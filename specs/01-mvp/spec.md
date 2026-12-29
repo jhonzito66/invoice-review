@@ -185,7 +185,7 @@ Each has an automated test unless marked (manual).
 - AC16. A save or decision based on an old version returns 409 and loses nothing the person typed.
 
 **Untrusted input**
-- AC17. With a fake model answer that fully obeys the injected text, the invoice still ends in `needs_review` with its checks failing, and no field of the answer can change status or supplier.
+- AC17. With a fake model answer that fully obeys the injected text, the invoice still ends in `needs_review` with its checks failing, or the answer is refused. No field of the answer can set the status or a supplier id. A false supplier name can still match another catalogue supplier, so a person must check it.
 - AC18. A document field containing HTML is displayed as text.
 - AC19. A `.pdf` file with HTML content, an oversized file and a cross-site POST are all refused.
 
