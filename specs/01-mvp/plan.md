@@ -221,6 +221,7 @@ JSON, except upload and file. Errors: `{ error: { code, message, details? } }`.
 - Routes 8 to 11 lock the row, check `version` and status `needs_review`, then write and add events in one transaction. Approve
   recomputes the checks inside that transaction and turns the unique violation (`23505`) into a 409 with the other invoice's id.
 - A hook refuses any non-GET request whose `Origin` does not match `Host`.
+  It also refuses every request whose `Host` is not this computer, because a hostile domain can point to 127.0.0.1.
 - A failed extraction leaves `fields` null; the form shows it as empty. The first save creates the fields.
 
 ## Screens
