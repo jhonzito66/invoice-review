@@ -32,10 +32,10 @@ An LLM reads invoices, deterministic code checks them, a person decides. Read be
   Without it the tests fail; they never skip. The test run erases that database.
 - Before a PR: `npm run typecheck`, `npm run lint`, `npm test`.
 
-Local database for `npm test` (set `DB_PORT` if 55433 is taken):
+Local database for `npm test` (set `DB_PORT` if 15433 is taken):
 
 ```sh
 docker compose up -d --wait db
 docker compose exec db createdb -U postgres invoice_review_test   # once
-export TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55433/invoice_review_test
+export TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:15433/invoice_review_test
 ```

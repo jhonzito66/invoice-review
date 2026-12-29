@@ -6,9 +6,9 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/invoice_review
       HOST: 0.0.0.0 # Inside the container only: the port is published on 127.0.0.1.
-      # No value here: both come from your shell, or stay unset.
+      # Both come from your shell or .env, or stay unset. The key enters the container only if EXTRACTOR is set.
       EXTRACTOR:
-      ANTHROPIC_API_KEY:
+      ANTHROPIC_API_KEY: ${EXTRACTOR:+${ANTHROPIC_API_KEY:-}}
     ports:
       - 127.0.0.1:${APP_PORT:-3000}:3000
     depends_on:
@@ -17,11 +17,10 @@ services:
     healthcheck:
       # Not "localhost": wget tries only its IPv6 address, and the server listens on IPv4. A Host other than these two gets 403.
       test: wget -q -O /dev/null http://127.0.0.1:3000/api/health
-      interval: 30s
+      interval: 5s # No start_interval: Docker older than 25 refuses it.
       timeout: 5s
       retries: 3
       start_period: 30s
-      start_interval: 1s
 
   db:
     image: postgres:17-alpine
@@ -31,7 +30,7 @@ services:
       POSTGRES_DB: invoice_review
       POSTGRES_PASSWORD: postgres # local only: the port is published on 127.0.0.1
     ports:
-      - 127.0.0.1:${DB_PORT:-55433}:5432
+      - 127.0.0.1:${DB_PORT:-15433}:5432
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -40,6 +39,7 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+      start_period: 120s # The first start creates the database files, which can take long on a slow disk.
 
 volumes:
   db-data:
