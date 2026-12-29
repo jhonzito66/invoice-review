@@ -38,9 +38,9 @@ CREATE TABLE invoices (
 
   fields jsonb,
   supplier_id int REFERENCES suppliers,
-  -- \s misses the no-break spaces, which would let the same number be approved twice.
+  -- \s misses the no-break spaces, the soft hyphen and invisible characters, which would let the same number be approved twice.
   invoice_number_key text GENERATED ALWAYS AS
-    (upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u2007\u202f\ufeff]', '', 'g'))) STORED,
+    (upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u00ad\u2007\u200b-\u200f\u202a-\u202f\u2060-\u206f\ufeff]', '', 'g'))) STORED,
   version int NOT NULL DEFAULT 1,
 
   decided_by text,

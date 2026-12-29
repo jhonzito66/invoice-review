@@ -86,16 +86,16 @@ They are plain functions of the data. They do not call the model and never see i
 | Required fields | Supplier name, invoice number, issue date, currency, total and at least one line with an amount | Blocking |
 | Currency and precision | USD, EUR, GBP, CAD, AUD or JPY; no more decimals than the currency has (trailing zeros are fine) | Blocking |
 | Known supplier | A catalogue supplier is selected. Auto-selected only on an exact tax ID, name or alias match, ignoring case and spacing | Blocking |
-| Supplier agrees with document | The selected supplier's name or tax ID matches the text read from the document | Needs a reason |
+| Supplier agrees with document | The name, an alias or the tax ID read from the document matches the selected supplier, and neither the name nor the tax ID points to another one. A tax ID that differs from the supplier's fails even if the name matches | Needs a reason |
 | Line amounts | quantity x unit price = amount, within one minor unit (one cent) for rounding. Missing quantity or price counts as "cannot verify" and fails | Needs a reason |
 | Subtotal | Sum of line amounts = subtotal, exactly, when a subtotal is present | Needs a reason |
-| Total | subtotal - discount + shipping + tax = total, exactly. A missing discount, shipping or tax counts as zero; a missing subtotal uses the sum of lines | Needs a reason |
+| Total | subtotal - discount + shipping + tax = total, exactly. A missing discount, shipping or tax counts as zero; a missing subtotal uses the sum of lines. A negative discount with a positive total fails | Needs a reason |
 | Dates | Issue date at most 1 day in the future and at most 5 years old; due date not before issue date and at most 1 year after it | Needs a reason |
 | Known items | Each line matches a catalogue item of that supplier by SKU or exact description, ignoring case and spacing | Needs a reason |
 | Duplicate, already approved | Another **approved** invoice has the same supplier and number | Blocking, also enforced by a database unique index |
 | Duplicate, still open | Another undecided invoice has the same supplier and number | Needs a reason |
 
-Invoice numbers are compared in upper case with whitespace removed. Punctuation is kept: treating `1-23` and `12-3` as equal
+Invoice numbers are compared in upper case with whitespace and invisible characters removed. Punctuation is kept: treating `1-23` and `12-3` as equal
 would block a valid invoice with no way out.
 
 ### Corrections and history

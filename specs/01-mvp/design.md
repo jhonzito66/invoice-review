@@ -529,11 +529,12 @@ or "we". Angle brackets are values.
 | Currency | \<code\> is not supported. Use USD, EUR, GBP, CAD, AUD or JPY. |
 | Precision | \<value\> has more decimals than \<code\> allows. |
 | Known supplier | Choose a supplier from the catalogue. If it is not there, reject the invoice. |
-| Supplier agrees | The document says \<name\>, but you chose \<supplier\>. |
+| Supplier agrees | The document says \<name or tax ID\>, but you chose \<supplier\>. |
 | Line amount | \<qty\> x \<price\> = \<result\>, but the line says \<amount\>. |
 | Line, cannot verify | Quantity or unit price is missing, so the amount cannot be verified. |
 | Subtotal | The lines add up to \<sum\>, but the subtotal is \<subtotal\>. Difference: \<n\>. |
 | Total | The amounts add up to \<sum\>, but the total is \<total\>. Difference: \<n\>. |
+| Negative discount | Enter the discount as a positive amount. |
 | Issue date | The issue date is in the future. / The issue date is more than 5 years ago. |
 | Due date | The due date is before the issue date. / The due date is more than 1 year after the issue date. |
 | Known item | This line does not match a catalogue item of \<supplier\>. |

@@ -55,6 +55,7 @@ in T01, so later tasks do not touch the lockfile.
 ### T07 - Upload and read API [P with T08]
 - **Files:** `server/src/app.ts`, `server/src/main.ts`, `server/src/upload.ts`, `server/src/invoices.ts`, `server/test/unit/upload.test.ts`, `server/test/db/invoices.test.ts`
 - **What:** Endpoints 1 to 7, file detection and limits, `Origin` hook, response headers, error format, log rules. Of a PostgreSQL error, log only `code` and `constraint`: its `detail` holds row values.
+- **Checks input:** `checkInvoice` needs the full supplier list, not only the selected one.
 - **Done when:** AC19 is tested; the same file twice gives 409 with the first id; detail includes checks and history.
 - **Depends on:** T02, T05, T06
 - **Design note:** The invoice list returns what each Inbox row shows: status, supplier name, file name, invoice number, currency, total and time received.
@@ -68,6 +69,7 @@ in T01, so later tasks do not touch the lockfile.
 ### T09 - Review API
 - **Files:** `server/src/review.ts`, `server/src/app.ts`, `server/src/main.ts`, `server/test/db/review.test.ts`, `docs/ai-workflow.md`
 - **What:** Endpoints 8 to 11 with versioning, one event per change, and the checks snapshot at decision time. Start the worker in `main.ts`. Add log rows for T01 to T08.
+- **Checks input:** `checkInvoice` needs the full supplier list, not only the selected one.
 - **Done when:** AC9 (two connections at once), AC15 and the API part of AC14 and AC16 are tested; a sample goes from upload to approved with `curl` alone.
 - **Depends on:** T07, T08
 - **Design note:** History events about lines store the line number and description, because a line can be removed later.
