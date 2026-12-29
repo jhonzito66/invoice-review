@@ -11,8 +11,11 @@ const samples = [
 
 const maxFileSize = 5 * 1024 * 1024
 
+// The limit keeps one stuck request from blocking the queue. Sending again is safe: the server refuses a file it has.
+const post = (path: string, body?: FormData) => request(path, { method: 'POST', body, signal: AbortSignal.timeout(120_000) })
+
 async function upload(file: File) {
-  // The server also checks this, but it stops listening at the limit, and the browser then reports a lost connection.
+  // The server also checks this. Here it saves reading and sending a file that would be refused.
   if (file.size > maxFileSize) {
     throw new RequestError(413, { code: 'file_too_large', message: 'This file is larger than 5 MB. Choose a smaller one.' })
   }
@@ -23,7 +26,7 @@ async function upload(file: File) {
   } catch {
     throw new RequestError(400, { code: 'unreadable', message: 'This file could not be opened. Choose another one.' })
   }
-  await request('/api/invoices', { method: 'POST', body })
+  await post('/api/invoices', body)
 }
 
 type Job = { name: string; send: () => Promise<unknown> }
@@ -34,6 +37,15 @@ function useIntake(onResult: (result: Result) => void) {
   const queue = useRef<Job[]>([])
   const [pending, setPending] = useState<string[]>([])
   const [results, setResults] = useState<Result[]>([])
+
+  const sending = pending.length > 0
+  useEffect(() => {
+    if (!sending) return
+    // Leaving now would drop the files that wait, so the browser asks first.
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [sending])
 
   async function add(jobs: Job[], keep: Result[] = []) {
     const idle = queue.current.length === 0
@@ -134,7 +146,7 @@ function Samples({ onResult }: { onResult: (result: Result) => void }) {
     const busy = pending.includes(label)
     const result = busy ? undefined : results.find((other) => other.name === label)
     const load = () => add(
-      [{ name: label, send: () => request(`/api/samples/${name}`, { method: 'POST' }) }],
+      [{ name: label, send: () => post(`/api/samples/${name}`) }],
       results.filter((other) => other.name !== label),
     )
     return (
@@ -145,7 +157,8 @@ function Samples({ onResult }: { onResult: (result: Result) => void }) {
         </div>
         <button
           type="button" className="button" aria-label={`Load sample: ${label}`} aria-disabled={busy}
-          onClick={() => { if (!busy) void load() }}
+          // The second click of a double-click would find the sample already loaded, and report that as a problem.
+          onClick={(event) => { if (!busy && event.detail <= 1) void load() }}
         >
           {busy ? 'Loading...' : 'Load'}
         </button>
@@ -170,23 +183,26 @@ function shortTime(iso: string) {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year })
 }
 
-const Row = ({ invoice }: { invoice: InvoiceSummary }) => (
-  <li>
-    <Status status={invoice.status} />
-    <a href={`/invoices/${invoice.id}`}>{invoice.supplierName || invoice.fileName}</a>
-    <div className="details">
-      {invoice.invoiceNumber && <span className="number"><span className="visually-hidden">Number </span>{invoice.invoiceNumber}</span>}
-      {invoice.invoiceNumber && invoice.supplierName && <span className="dot" aria-hidden="true"> · </span>}
-      {invoice.supplierName && <span className="file"><span className="visually-hidden">File </span>{invoice.fileName}</span>}
-    </div>
-    {invoice.total && (
-      <span className="total">
-        <span className="visually-hidden">Total </span>{invoice.currency} {formatMoney(invoice.total, invoice.currency)}
-      </span>
-    )}
-    <span className="time"><span className="visually-hidden">Received </span><time dateTime={invoice.createdAt}>{shortTime(invoice.createdAt)}</time></span>
-  </li>
-)
+function Row({ invoice }: { invoice: InvoiceSummary }) {
+  const supplier = invoice.supplierName?.trim() // The model may read only spaces.
+  return (
+    <li>
+      <Status status={invoice.status} />
+      <a href={`/invoices/${invoice.id}`}>{supplier || invoice.fileName}</a>
+      <div className="details">
+        {invoice.invoiceNumber && <span className="number"><span className="visually-hidden">Number </span>{invoice.invoiceNumber}</span>}
+        {invoice.invoiceNumber && supplier && <span className="dot" aria-hidden="true"> · </span>}
+        {supplier && <span className="file"><span className="visually-hidden">File </span>{invoice.fileName}</span>}
+      </div>
+      {invoice.total && (
+        <span className="total">
+          <span className="visually-hidden">Total </span>{invoice.currency} {formatMoney(invoice.total, invoice.currency)}
+        </span>
+      )}
+      <span className="time"><span className="visually-hidden">Received </span><time dateTime={invoice.createdAt}>{shortTime(invoice.createdAt)}</time></span>
+    </li>
+  )
+}
 
 export function Inbox({ meta }: { meta: Meta | null }) {
   const { data: invoices, error, busy, reload } = usePolled<InvoiceSummary[]>('/api/invoices', (list) => list.some(isBeingRead))

@@ -97,6 +97,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** All six samples display correctly; the PDF shows in Chrome, Firefox and Safari, or the difference is written in the PR; AC18 holds.
 - **Depends on:** T10
 - **Design note:** Build from [design.md](design.md): Review layout, states, copy and screen reader behaviour.
+- **Note:** The PDF iframe handles its own drops: the guard in `main.tsx` does not see a file dropped on it.
 
 ### T12 - Review screen, correcting and deciding
 - **Files:** `web/src/Review.tsx`, `web/src/FieldsForm.tsx`, `web/src/api.ts`, `web/src/styles.css`
@@ -108,6 +109,7 @@ in T01, so later tasks do not touch the lockfile.
   - After a 422 from approve, replace the problem list on screen with `details.checks`. Take `seen` from the list that is shown. `blocking_checks` lists only the problems that must be fixed, so also reload the detail.
   - After a 500, a network error or a 409, reload the detail, because the save may have worked. If the stored values equal the typed ones, show them as saved. If there is a decision, show it.
   - Problems without an input, `lines` and `lines.<id>`, go in the notice.
+- **Note:** The draft keeps the `version` it started from. New data from `usePolled` must never replace the draft or its version: saving an old draft with a new version would bypass the stale-save protection.
 
 ### T13 - Run everything with Docker [P with T11]
 - **Files:** `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml`
@@ -124,6 +126,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** The main flow, the duplicate refusal, the stale-tab conflict, and scans of both screens.
 - **Done when:** AC20 passes in CI; any serious finding is fixed or listed for T15.
 - **Depends on:** T12, T13
+- **Note:** Also test the Inbox: its sample list, which is fixed in the web app, matches `meta.samples`; a 404 is requested once, not polled; leaving during an upload asks first; an error in another format (a 431, or `{"error":"Bad Gateway"}` from a proxy) shows the "not responding" text; several files at once each get a result.
 
 ### T15 - UI review and polish
 - **Files:** `web/src/*`, `docs/ai-workflow.md`

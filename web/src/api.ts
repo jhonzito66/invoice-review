@@ -19,8 +19,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init).catch(() => null)
   const body = await response?.json().catch(() => null)
   if (response?.ok && body) return body
-  // Without the app's own error format, the answer came from a proxy: the server is down.
-  throw new RequestError(body?.error ? response!.status : 0, body?.error ?? {
+  // Without the app's own error format, the answer came from a proxy or from outside the app: treat it as no answer.
+  const error = body?.error?.code ? body.error : null
+  throw new RequestError(error ? response!.status : 0, error ?? {
     code: 'unreachable', message: 'The server is not responding. Check that the app is running, then try again.',
   })
 }
@@ -28,8 +29,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const pollEvery = 2_000
 
 /**
- * Loads `path`, and again every two seconds while `isRunning` says so or the last try failed. One request at a time.
- * A hidden tab stops polling; it loads again when it is shown. After an error, `data` keeps its last value.
+ * Loads `path`, and again every two seconds while `isRunning` says so or the server failed (no answer, or 5xx).
+ * One request at a time. A hidden tab stops polling. It loads again when the tab is shown or the window gets focus. After an error, `data` keeps its last value.
  * `busy` is true from `reload` to its answer. `error` is a new object only for the first failure and after a `reload`,
  * so an effect on it can announce those and stay silent for the other polls.
  */
@@ -63,15 +64,18 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
         if (own.signal.aborted) return
         const failure = error as RequestError
         const repeated = !asked
+        again = failure.status === 0 || failure.status >= 500 // A 404 would stay a 404.
         setState((old) => ({ ...old, busy: false, error: repeated && old.error?.message === failure.message ? old.error : failure }))
       }
       asked = false
+      current = undefined
       if (again && !document.hidden) timer = window.setTimeout(() => void run(), pollEvery)
     }
 
-    function onVisibility() {
+    // Showing a tab can fire both events: the second finds a request on its way.
+    function onReturn() {
       if (document.hidden) clearTimeout(timer)
-      else void run()
+      else if (!current) void run()
     }
 
     load.current = () => {
@@ -80,9 +84,11 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
       void run()
     }
     void run()
-    document.addEventListener('visibilitychange', onVisibility)
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('focus', onReturn)
     return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('focus', onReturn)
       stop()
     }
   }, [path])
