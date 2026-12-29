@@ -122,7 +122,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Note:** Set `log_error_verbosity=terse` for PostgreSQL in Compose and test it: its own log can quote a document that it refused.
 
 ### T14 - End-to-end and accessibility tests
-- **Files:** `web/playwright.config.ts`, `web/e2e/review.spec.ts`, `web/e2e/a11y.spec.ts`, `.github/workflows/ci.yml`
+- **Files:** `web/playwright.config.ts`, `web/e2e/review.spec.ts`, `web/e2e/inbox.spec.ts`, `web/e2e/a11y.spec.ts`, `web/e2e/app.ts`, `web/e2e/database.ts`, `package.json`, `web/package.json`, `.github/workflows/ci.yml`
 - **What:** The main flow, the duplicate refusal, the stale-tab conflict, and scans of both screens.
 - **Done when:** AC20 passes in CI; any serious finding is fixed or listed for T15.
 - **Depends on:** T12, T13

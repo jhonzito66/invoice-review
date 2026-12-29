@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test \"src/*.test.ts\""
+    "test": "node --test \"src/*.test.ts\"",
+    "test:e2e": "vite build && playwright test"
   },
   "dependencies": {
     "react": "^19.3.1",

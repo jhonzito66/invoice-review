@@ -14,6 +14,7 @@
     "typecheck": "tsc",
     "lint": "oxlint --deny-warnings",
     "test": "npm test --workspaces",
+    "test:e2e": "npm run test:e2e --workspace web --",
     "eval": "node server/src/eval.ts"
   },
   "devDependencies": {
