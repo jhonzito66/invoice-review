@@ -108,7 +108,7 @@ web/
   e2e/*.spec.ts
 ```
 
-Two workspaces: `server` and `web`. The web imports only **types** from `server/src/schema.ts`, so no `shared` package is needed.
+Two workspaces: `server` and `web`. The web imports **types** from `server/src/schema.ts` and the display format in `server/src/money.ts`, which has no dependencies, so no `shared` package is needed.
 
 ## Data model
 
@@ -128,8 +128,8 @@ One migration: `server/db/001_init.sql`. The project is new, so no number is tak
 | `status` | CHECK on the five values |
 | `attempts`, `available_at`, `claim_id uuid` | Job columns. Claimable when status is `queued` or `processing` and `available_at <= now()` |
 | `last_error` | A code such as `refusal`, never raw provider text |
-| `extraction jsonb`, `extraction_meta jsonb` | The model's validated answer, written once; origin, model, date, token counts |
-| `fields jsonb` | Current values. Starts as a copy of the extraction; each line gets a stable `id` |
+| `extraction jsonb`, `extraction_meta jsonb` | The model's validated answer plus an `id` per line, written once; origin, model, date, token counts |
+| `fields jsonb` | Current values. Starts as a copy of the extraction, with the same line ids, so the screen can show what the model read for each line |
 | `supplier_id` | Set by exact match or by the person |
 | `invoice_number_key` | Generated: `upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u2007\u202f\ufeff]', '', 'g'))`. The listed characters are no-break spaces that `\s` misses |
 | `version int` | Optimistic locking |
