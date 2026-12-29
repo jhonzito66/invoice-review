@@ -13,7 +13,7 @@
   "scripts": {
     "typecheck": "tsc",
     "lint": "oxlint --deny-warnings",
-    "test": "npm test --workspace server",
+    "test": "npm test --workspaces",
     "eval": "node server/src/eval.ts"
   },
   "devDependencies": {

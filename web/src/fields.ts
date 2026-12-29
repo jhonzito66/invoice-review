@@ -1,0 +1,58 @@
+import type { CheckResult, Fields, InvoiceDetail } from '../../server/src/schema.ts'
+
+// Every value on the form has a path, the same one the checks and the history use: "total" or "lines.<id>.amount".
+// It is also the id of its element on the page.
+
+const header = {
+  supplierId: 'Supplier in catalogue', supplierName: 'Supplier name on document', supplierTaxId: 'Tax ID on document',
+  invoiceNumber: 'Invoice number', currency: 'Currency', issueDate: 'Issue date', dueDate: 'Due date',
+}
+const totals = { subtotal: 'Subtotal', discount: 'Discount', shipping: 'Shipping', tax: 'Tax', total: 'Total' }
+export const labels = { ...header, ...totals }
+export const columns = { sku: 'SKU', description: 'Description', quantity: 'Quantity', unitPrice: 'Unit price', amount: 'Amount' }
+export type Column = keyof typeof columns
+
+/** The values on the form. An invoice that could not be read has none yet. */
+export type Values = { supplierId: number | null; fields: Fields }
+
+const noFields: Fields = {
+  supplierName: null, supplierTaxId: null, invoiceNumber: null, issueDate: null, dueDate: null, currency: null, lines: [],
+  subtotal: null, discount: null, shipping: null, tax: null, total: null,
+}
+
+export const valuesOf = ({ supplierId, fields }: InvoiceDetail): Values => ({ supplierId, fields: fields ?? noFields })
+
+/** Undefined if there is no such line. */
+export function valueAt({ supplierId, fields }: Values, path: string): string | null | undefined {
+  if (path === 'supplierId') return supplierId === null ? null : String(supplierId)
+  const [name, id, column] = path.split('.') as [Exclude<keyof Fields, 'lines'> | 'lines', string, Column]
+  return name === 'lines' ? fields.lines.find((line) => line.id === id)?.[column] : fields[name]
+}
+
+/** In the order of the form. */
+export const pathsOf = ({ fields }: Values) => [
+  ...Object.keys(header),
+  ...fields.lines.flatMap(({ id }) => Object.keys(columns).map((column) => `lines.${id}.${column}`)),
+  ...Object.keys(totals),
+]
+
+export const isAmount = (path: string) => path in totals || /\.(unitPrice|amount)$/.test(path)
+
+/** "Total", or "Line 2, amount". */
+export function labelOf(path: string, line: number | undefined) {
+  if (path === 'lines') return 'Lines'
+  const column = columns[path.split('.')[2] as Column]
+  if (!column) return labels[path as keyof typeof labels] ?? path
+  return `Line ${line}, ${column === 'SKU' ? column : column.toLowerCase()}`
+}
+
+export const lineNumber = ({ fields }: Values, path: string) => fields.lines.findIndex(({ id }) => id === path.split('.')[1]) + 1
+
+/** The failed checks, must-fix first, each group in the order of the form. */
+export function problemsOf(checks: CheckResult[], values: Values) {
+  const paths = pathsOf(values)
+  // "lines" stands for the whole table, so it comes after its cells.
+  const rank = ({ level, field }: CheckResult) =>
+    (level === 'blocking' ? 0 : paths.length) + (field === 'lines' ? paths.indexOf('subtotal') - 0.5 : paths.indexOf(field!))
+  return checks.filter(({ passed }) => !passed).sort((a, b) => rank(a) - rank(b))
+}

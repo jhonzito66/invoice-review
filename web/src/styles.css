@@ -199,3 +199,154 @@ p.sheet { padding: var(--s4); }
   .received .file { grid-area: file; font-size: var(--text-s); }
   .received .number { grid-area: number; font-size: var(--text-m); }
 }
+
+/* Review: the sheet, then the document beside it or below it */
+
+.paper { padding: var(--s4) var(--s4) var(--s12); background: var(--sheet); }
+.document { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s4); }
+.document > .open-original { display: none; }
+.document > :is(iframe, img, .document-missing) { grid-column: 1 / -1; }
+.document > iframe { width: 100%; height: 70vh; border: 1px solid var(--rule); background: var(--sheet); }
+.document > img { max-width: 100%; max-height: 100%; }
+.document-missing { color: var(--graphite); }
+
+.skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip:focus { display: inline-block; margin-bottom: var(--s2); }
+
+.masthead {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s4); align-items: baseline;
+  padding-bottom: var(--s4);
+}
+.masthead > a { justify-self: start; }
+.masthead > .open-original { justify-self: end; }
+.masthead > :is(h1, .note, .status) { grid-column: 1 / -1; }
+.being-read { padding-bottom: var(--s6); }
+.reading-failed { padding-bottom: var(--s4); }
+.paper .notice { margin-bottom: var(--s4); }
+
+/* As wide as the sheet. The negative margins take back its padding. */
+.bar {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4);
+  min-height: 3.5rem; margin-inline: calc(-1 * var(--s4)); padding: var(--s2) var(--s4);
+  border-block: 1px solid var(--rule); background: var(--sheet);
+}
+@media (height < 30em) { .bar { position: static; } }
+#state { font-weight: var(--heavy); }
+.bar .icon, .problems .icon { margin-right: 0.125rem; }
+.blocking > .icon, .problems .blocking, #state.blocking { color: var(--fail); }
+.needs_reason > .icon, .problems .needs_reason, #state.needs_reason { color: var(--reason); }
+.passed > .icon, #state.passed { color: var(--pass); }
+.by-person { color: var(--pen); }
+
+.text-button {
+  min-height: 1.5rem; padding: 0; border: 0; background: none; color: var(--pen); font-weight: var(--strong);
+  text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; cursor: pointer; transition: color var(--quick);
+}
+.text-button:hover { color: var(--pen-deep); }
+
+.checks { display: grid; gap: var(--s3); padding-block: var(--s4) var(--s8); }
+.checks ul { display: grid; gap: var(--s3); }
+.checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2); }
+.checks li > .icon { margin-top: 0.2em; }
+.checks li a + .note { margin-left: var(--s1); }
+.checks summary { width: fit-content; color: var(--graphite); font-size: var(--text-s); cursor: pointer; }
+.checks details ul { gap: var(--s1); padding-top: var(--s2); font-size: var(--text-s); }
+
+/* Fields */
+
+.fields, .header-fields, .lines { display: grid; gap: var(--s3) var(--s4); }
+.fields { gap: var(--s8); }
+.header-fields, .lines { grid-template-columns: minmax(0, 1fr); }
+.field { min-width: 0; }
+.field > .label { display: block; margin-bottom: var(--s1); font-size: var(--text-s); font-weight: var(--strong); }
+.field .problems, .field .note { margin-top: var(--s1); }
+
+/* A border of 2px takes its width from the padding, so nothing moves. */
+.value {
+  --border: 1px;
+  display: block; min-height: var(--control); padding: calc(0.4375rem - var(--border)) calc(var(--s3) - var(--border));
+  border: var(--border) solid transparent; border-radius: var(--radius); overflow-wrap: anywhere;
+}
+.fields :is(.quantity, .unitPrice, .amount, .totals) .value { text-align: right; }
+.none { color: var(--graphite); }
+
+.problems { font-size: var(--text-s); }
+
+.lines table { width: 100%; border-spacing: 0; table-layout: fixed; }
+.lines th { padding: var(--s1) var(--s3); color: var(--graphite); font-size: var(--text-s); font-weight: var(--strong); text-align: left; }
+.lines :is(.quantity, .unitPrice, .amount) { text-align: right; }
+.lines td { padding: 0; vertical-align: top; }
+.lines .sku { width: 5.5rem; }
+.lines .quantity { width: 4rem; }
+.lines .unitPrice { width: 6rem; }
+.lines .amount { width: var(--amount-col); }
+.lines .value { height: 100%; border-width: 0; border-radius: 0; }
+.lines tr:not(.line-notes) td { border-bottom: 1px solid var(--rule); }
+.line-notes td { padding: var(--s1) var(--s3) var(--s3); }
+.cell-label { display: none; }
+
+.totals {
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--amount-col); gap: var(--s2) var(--s4); align-items: center;
+}
+.totals .label { text-align: right; }
+.totals .label.total { font-weight: var(--strong); }
+.totals .total + .value { font-size: var(--text-total); font-weight: var(--heavy); }
+.totals .notes { grid-column: 1 / -1; text-align: right; }
+.totals .notes:empty { display: none; }
+
+/* A total earns its second line only when the saved amounts add up. */
+.rule { position: relative; grid-column: 2; height: 6px; border-top: 2px solid var(--ink); }
+.rule::after {
+  content: ""; position: absolute; inset: 2px 0 auto; border-top: 2px solid var(--ink); transform: scaleX(0); transform-origin: right;
+}
+.rule.closed::after { transform: none; }
+
+.decision { display: grid; gap: var(--s3); margin-top: var(--s8); padding-top: var(--s6); border-top: 1px solid var(--ink); }
+.decision p { white-space: pre-line; }
+
+.history { display: grid; gap: var(--s3); padding-top: var(--s8); }
+.history ol { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: ""; }
+.history ol > li { display: grid; grid-template-columns: 0.5rem minmax(0, 1fr); gap: 0 var(--s3); }
+.history ol > li::before { content: ""; width: 0.5rem; height: 0.5rem; margin-top: 0.45rem; border: 1px solid var(--graphite); border-radius: 50%; }
+.history .model::before { border: 0.25rem solid var(--graphite); border-radius: 0; }
+.history .person::before { border: 0.25rem solid var(--pen); }
+.history li ul { padding-top: var(--s1); }
+.history time { grid-column: 2; color: var(--graphite); font-size: var(--text-s); }
+
+@media (width < 40em) {
+  .lines :is(table, tbody, td) { display: block; }
+  .lines thead { display: none; }
+  .lines tbody { padding-bottom: var(--s3); border-bottom: 1px solid var(--rule); }
+  .lines tbody + tbody { padding-top: var(--s3); }
+  .lines tr:not(.line-notes) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); }
+  .lines tr td.description { grid-column: 1 / -1; order: -1; }
+  .lines tr:not(.line-notes) td { width: auto; border: 0; }
+  .lines .line-notes { display: block; }
+  .line-notes td { padding-inline: 0; }
+  .cell-label { display: block; color: var(--graphite); font-size: var(--text-s); }
+}
+
+@media (width >= 40em) {
+  .paper { padding-inline: var(--s6); }
+  .bar { margin-inline: calc(-1 * var(--s6)); padding-inline: var(--s6); }
+  .document { padding-inline: var(--s6); }
+  .masthead > :is(h1, .note) { grid-column: 1; }
+  .masthead > .status { grid-area: 2 / 2; }
+  .header-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .header-fields > h2 { grid-column: 1 / -1; }
+  .header-fields > .field { grid-column: span 2; }
+  .header-fields > h2 + .field, .header-fields > h2 + .field + .field { grid-column: span 3; }
+  .totals { margin-right: var(--remove-col); }
+  .lines table { width: calc(100% - var(--remove-col)); }
+  .history ol > li { grid-template-columns: 0.5rem minmax(0, 1fr) auto; }
+  .history time { grid-column: auto; }
+}
+
+@media (width >= 68.75em) {
+  .review { display: grid; grid-template-columns: minmax(37rem, min(48%, 43rem)) minmax(0, 1fr); }
+  .masthead > .open-original { display: none; }
+  .document { position: sticky; top: 0; height: 100vh; grid-template-columns: 1fr auto; }
+  .document > .open-original { display: inline; }
+  .document > iframe { height: 100%; }
+}
