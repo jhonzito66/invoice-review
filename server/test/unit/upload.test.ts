@@ -29,14 +29,6 @@ test('an empty, oversized or foreign file is refused with its own code', () => {
   assert.throws(() => checkFile(Buffer.concat([largest, Buffer.from('x')])), { statusCode: 413, code: 'file_too_large' })
 })
 
-test('an encrypted PDF is refused, wherever the entry is', () => {
-  for (const entry of ['/Encrypt 12 0 R', '/Encrypt\r\n12 0 R', '/Encrypt<</Filter/Standard>>', '/Encrypt << /V 4 >>']) {
-    assert.throws(() => checkFile(pdf(`\xff\xfe trailer <</Size 9 ${entry}/Root 1 0 R>>`)), { statusCode: 415, code: 'encrypted_pdf' }, entry)
-  }
-  assert.equal(checkFile(pdf('/EncryptMetadata true /Encrypted 1 0 R (How to /Encrypt a file)')), 'application/pdf')
-  assert.equal(checkFile(Buffer.concat([Buffer.from('ffd8ff', 'hex'), Buffer.from('/Encrypt 12 0 R')])), 'image/jpeg')
-})
-
 test('every bundled sample is accepted with its own type', async () => {
   for (const { name, bytes, type } of (await loadSamples()).values()) assert.equal(checkFile(bytes), type, name)
 })

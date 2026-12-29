@@ -27,11 +27,6 @@ export function detectType(bytes: Buffer): InvoiceFile['type'] | null {
   return null
 }
 
-// shortcut: looks for the /Encrypt entry as plain text and does not parse the PDF. An entry with an escaped name is missed, and
-// then the API refuses the file. The same characters in uncompressed page text would be a false alarm. If either happens with
-// real files, use a PDF parser.
-const encrypted = /\/Encrypt[\s\0]*(\d+[\s\0]+\d+[\s\0]+R|<<)/
-
 /** Returns the detected type, or throws the reason for refusing the file. */
 export function checkFile(bytes: Buffer): InvoiceFile['type'] {
   if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'This file is empty. Choose another one.')
@@ -39,9 +34,6 @@ export function checkFile(bytes: Buffer): InvoiceFile['type'] {
   const type = detectType(bytes)
   if (!type) {
     throw new HttpError(415, 'unsupported_type', 'This is not a PDF, PNG, JPEG or WebP file. The content was checked, not the name.')
-  }
-  if (type === 'application/pdf' && encrypted.test(bytes.toString('latin1'))) {
-    throw new HttpError(415, 'encrypted_pdf', 'This PDF is protected, so it cannot be read. Save a copy without protection and upload that.')
   }
   return type
 }

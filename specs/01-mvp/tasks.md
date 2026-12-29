@@ -59,7 +59,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** AC19 is tested; the same file twice gives 409 with the first id; detail includes checks and history.
 - **Depends on:** T02, T05, T06
 - **Design note:** The invoice list returns what each Inbox row shows: status, supplier name, file name, invoice number, currency, total and time received.
-- **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`, one that still allows the test database. Detect an encrypted PDF at upload: until then it reaches the API and comes back as `invalid_request`.
+- **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`, one that still allows the test database. A protected PDF is accepted at upload. The API refuses it with `invalid_request`, and it goes to manual entry, as the spec says.
 
 ### T08 - Worker: claim, lease, retry [P with T07]
 - **Files:** `server/src/worker.ts`, `server/test/db/worker.test.ts`, `server/test/db/worker-child.ts`

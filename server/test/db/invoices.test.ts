@@ -125,7 +125,6 @@ test('the content decides the type, not the name', async () => {
 test('every other bad upload is refused with a reason', async () => {
   const before = await count()
   await refused(await upload([[Buffer.alloc(0), 'a.pdf']]), 400, 'empty_file')
-  await refused(await upload([[pdf('/Encrypt 5 0 R'), 'a.pdf']]), 415, 'encrypted_pdf')
   await refused(await upload([[pdf(), 'a.pdf'], [pdf(), 'b.pdf']]), 400, 'one_file_only')
   await refused(await upload([]), 400, 'no_file')
   await refused(await post('/api/invoices'), 415, 'not_multipart')
