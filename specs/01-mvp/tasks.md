@@ -26,7 +26,7 @@ in T01, so later tasks do not touch the lockfile.
 
 ### T03 - Money and extraction schema [P with T04]
 - **Files:** `server/src/money.ts`, `server/src/schema.ts`, `server/test/unit/money.test.ts`, `server/test/unit/schema.test.ts`
-- **What:** Decimal string to `BigInt` minor units, multiply with half-up rounding, format. Zod extraction schema and API types.
+- **What:** Decimal string to `BigInt` minor units, multiply with half-up rounding, format. Zod extraction schema and API types. Cap the invoice number length: a 12,800-character number made approval fail with an index-size error.
 - **Done when:** AC6 and the schema part of AC4 are tested.
 - **Depends on:** T01
 
@@ -52,7 +52,7 @@ in T01, so later tasks do not touch the lockfile.
 
 ### T07 - Upload and read API [P with T08]
 - **Files:** `server/src/app.ts`, `server/src/main.ts`, `server/src/upload.ts`, `server/src/invoices.ts`, `server/test/unit/upload.test.ts`, `server/test/db/invoices.test.ts`
-- **What:** Endpoints 1 to 7, file detection and limits, `Origin` hook, response headers, error format, log rules.
+- **What:** Endpoints 1 to 7, file detection and limits, `Origin` hook, response headers, error format, log rules. Of a PostgreSQL error, log only `code` and `constraint`: its `detail` holds row values.
 - **Done when:** AC19 is tested; the same file twice gives 409 with the first id; detail includes checks and history.
 - **Depends on:** T02, T05, T06
 
