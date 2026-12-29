@@ -133,16 +133,16 @@ Two different things can change while a person looks at an invoice.
 
 **The invoice.** Every save, decision and retry sends the `version` that the person saw. The server
 [locks the row](../server/src/review.ts#L37) and answers 409 if the version is another one. If an edit and an
-approval arrive together, the first wins ([test](../server/test/db/review.test.ts#L387)).
+approval arrive together, the first wins ([test](../server/test/db/review.test.ts#L390)).
 
 **The world around it.** A copy may arrive, a date may pass, or the catalogue may change. None of these gives the invoice a new
-version. So approval runs the checks again in its own transaction, and `seen` lists the failed checks that the person was shown. If
-another check fails, approval is [refused](../server/src/review.ts#L151) and nothing is written
-([test](../server/test/db/review.test.ts#L266)). `seen` holds check names, not lines: a second line
-that fails an already seen check is not noticed.
+version. So approval runs the checks again in its own transaction, and `seen` lists the failed checks that the person was shown, with the other invoice that a duplicate check points to. If another
+check fails, or a duplicate check now points to another invoice, approval is [refused](../server/src/review.ts#L151) and nothing is
+written ([test](../server/test/db/review.test.ts#L266)). Two changes are not noticed: a second line that fails an already seen
+check, and one more open copy while the first one is still open.
 
 The decision event keeps the checks as they were, so later catalogue changes do not rewrite the past
-([test](../server/test/db/review.test.ts#L302)).
+([test](../server/test/db/review.test.ts#L305)).
 
 ## Data model
 
@@ -201,7 +201,7 @@ erDiagram
 - Amounts are strings inside `extraction` and `fields`. See [ADR 4](decisions/004-money-as-integers.md).
 - A [trigger](../server/db/001_init.sql#L87) refuses to change or delete history
   ([test](../server/test/db/constraints.test.ts#L127)). When a person changes something, the event and the change are saved together, or
-  neither is ([test](../server/test/db/review.test.ts#L452)). The [upload](../server/src/invoices.ts#L65) and the
+  neither is ([test](../server/test/db/review.test.ts#L455)). The [upload](../server/src/invoices.ts#L65) and the
   [worker](../server/src/worker.ts#L101) also write both in one transaction.
 - For a hand-written sample, the "extracted" event has the actor type `model` and the name `none`. Its detail says `hand-written`.
 
