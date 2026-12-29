@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createInterface } from 'node:readline/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -24,7 +25,7 @@ export type Read = {
   name: string
   expected: Extraction
   extraction: Extraction | null
-  failure?: Omit<Failure, 'error'> & { error: Failure['error'] | 'not_attempted' }
+  failure?: Omit<Failure, 'error'> & { error: Failure['error'] | 'not_attempted' | 'interrupted' }
   response?: Answer
 }
 
@@ -48,7 +49,8 @@ export function compare(name: string, expected: string | null, actual: string | 
 
 /**
  * Every value of one document. Lines are compared by position, so a skipped line also makes the ones after it wrong: the
- * score can be too low, never too high. If only one side has a line, its empty values are not counted.
+ * score can be too low, never too high. If only one side has a line, its empty values are not counted, but an extra line with
+ * nothing in it is one invented value.
  */
 export function scoreValues({ expected, extraction }: Pick<Read, 'expected' | 'extraction'>) {
   const values: { name: string; field: string; score: Score; expected: string | null; actual: string | null }[] = []
@@ -63,6 +65,9 @@ export function scoreValues({ expected, extraction }: Pick<Read, 'expected' | 'e
     for (const name of lineFields) {
       const [value, other] = [wanted?.[name] ?? null, actual?.[name] ?? null]
       if ((wanted && actual) || !extraction || !isBlank(value ?? other)) add(name, `lines.${index + 1}.${name}`, value, other)
+    }
+    if (actual && !wanted && lineFields.every((name) => isBlank(actual[name]))) {
+      values.push({ name: 'line', field: `lines.${index + 1}`, score: 'invented', expected: null, actual: '(an empty line)' })
     }
   }
   return values
@@ -82,8 +87,10 @@ function failedChecks(extraction: Extraction, today: string) {
   return [...new Set(failed.map(({ check }) => check))]
 }
 
-/** The scores of one set of answers with the same origin and model. Also the content of a result file. */
-export function evaluate(source: { origin: Answer['origin']; model: string; date: string }, reads: Read[], sampleSize = reads.length) {
+type Source = { origin: Answer['origin']; model: string; date: string; run?: string }
+
+/** The scores of one set of answers with the same origin, model and run. Also the content of a result file. */
+export function evaluate(source: Source, reads: Read[], samples = reads.map(({ name }) => name)) {
   const scored = reads.map((read) => ({ read, values: scoreValues(read) }))
   const all = scored.flatMap(({ values }) => values)
   const documents = scored.map(({ read, values }) => {
@@ -106,8 +113,11 @@ export function evaluate(source: { origin: Answer['origin']; model: string; date
     note: source.origin === 'hand-written'
       ? 'No model read these documents. A person typed the answers, so these numbers say nothing about the accuracy of any model.'
       : 'A few invented documents show that the pipeline works. They do not estimate accuracy on real invoices.',
-    sampleSize,
+    rules: 'Upper and lower case and spaces are ignored in names, tax IDs, SKUs and descriptions. All rules: specs/01-mvp/plan.md',
+    sampleSize: samples.length,
     documentsScored: reads.length,
+    /** Stored answers of these samples have another origin, model or run. */
+    documentsNotInTable: samples.filter((name) => !reads.some((read) => read.name === name)),
     documentsNotRead: reads.filter(({ extraction }) => !extraction).map(({ name }) => name),
     counts: count(all),
     fields: Object.fromEntries([...Map.groupBy(all, ({ name }) => name)].map(([name, values]) => [name, count(values)])),
@@ -116,8 +126,13 @@ export function evaluate(source: { origin: Answer['origin']; model: string; date
 }
 type Evaluation = ReturnType<typeof evaluate>
 
+/** An answer could have control characters for the terminal, or invisible ones. JSON escapes only those below U+0020. */
+const printable = (value: string | null) => JSON.stringify(value)
+  .replace(/[\u007f-\u009f\p{Cf}\u2028\u2029]/gu, (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`)
+
 /** Every table names the origin, so a part of the output cannot pass for something else. */
-export function report({ origin, model, date, note, sampleSize, documentsScored, counts, fields, documents }: Evaluation): string {
+export function report(evaluation: Evaluation): string {
+  const { origin, model, date, run, note, rules, sampleSize, documentsScored, documentsNotInTable, counts, fields, documents } = evaluation
   const table = (title: string, rows: [string, Counts, string?][]) => {
     const cells = [
       [`${title} (${origin})`, 'correct', ...scores.slice(1), ''],
@@ -133,6 +148,8 @@ export function report({ origin, model, date, note, sampleSize, documentsScored,
   return [
     `${origin.toUpperCase()} RESPONSES, model: ${model}, date: ${date}, sample size: ${documentsScored} of ${sampleSize} documents`,
     note,
+    rules,
+    ...(documentsNotInTable.length ? [`NOT A COMPLETE SET. Not in this table: ${documentsNotInTable.join(', ')}.${run ? ` The whole run is in server/eval-results/${run}` : ''}`] : []),
     '',
     ...table('Document', [
       ...documents.map(({ name, counts, failure, failedChecks: { expected, actual } }): [string, Counts, string] => [name, counts,
@@ -142,26 +159,25 @@ export function report({ origin, model, date, note, sampleSize, documentsScored,
     '',
     ...table('Field', Object.entries(fields)),
     '',
-    // JSON.stringify, because an answer could have control characters for the terminal.
     ...documents.flatMap(({ name, differences }) => differences.map(({ field, score, expected, actual }) =>
-      `${name}, ${field}: ${score}. Document: ${JSON.stringify(expected)}, ${origin} answer: ${JSON.stringify(actual)}`)),
+      `${name}, ${field}: ${score}. Document: ${printable(expected)}, ${origin} answer: ${printable(actual)}`)),
   ].join('\n').trimEnd()
 }
 
-const expectedOf = async (name: string) =>
-  extractionSchema.parse(JSON.parse(await readFile(new URL(`${name}/expected.json`, samplesFolder), 'utf8')))
+const expectedOf = async (name: string, folder = samplesFolder) =>
+  extractionSchema.parse(JSON.parse(await readFile(new URL(`${name}/expected.json`, folder), 'utf8')))
 
 export function toRead(name: string, expected: Extraction, response: Answer): Read {
   const outcome = validate(response)
   return { name, expected, response, ...(outcome.ok ? { extraction: outcome.extraction } : { extraction: null, failure: outcome }) }
 }
 
-/** One evaluation per origin and model: answers typed by hand and answers of a model are never added up. */
+/** One evaluation per origin, model and run: the sum of answers from two runs would be a score that no run achieved. */
 export function evaluateStored(reads: (Read & { response: Answer })[]): Evaluation[] {
-  return [...Map.groupBy(reads, ({ response }) => `${response.origin} ${response.model}`).values()].map((group) => {
-    const { origin, model } = group[0]!.response
+  return [...Map.groupBy(reads, ({ response }) => JSON.stringify([response.origin, response.model, response.run])).values()].map((group) => {
+    const { origin, model, run } = group[0]!.response
     const date = [...new Set(group.map(({ response }) => response.date))].sort().join(', ')
-    return evaluate({ origin, model, date }, group, reads.length)
+    return evaluate({ origin, model, date, run }, group, reads.map(({ name }) => name))
   })
 }
 
@@ -172,44 +188,54 @@ const cost = (input: number, output: number) =>
 type LiveRun = {
   client: Anthropic
   confirm: () => Promise<boolean>
-  /** Gets <sample>/response.json */
-  responses: URL
+  /** The samples folder. Its response.json files are replaced. */
+  folder: URL
   results: URL
 }
 
-/** Pays for one read per sample, one at a time. Saves after each one, so stopping midway loses nothing that was answered. */
-export async function runLive({ client, confirm, responses, results }: LiveRun): Promise<Evaluation | null> {
-  const samples = [...(await loadSamples()).values()]
+/** Pays for one read per sample, one at a time. Saves before and after each one, so stopping midway loses nothing that was answered. */
+export async function runLive({ client, confirm, folder, results }: LiveRun): Promise<Evaluation | null> {
+  const samples = [...(await loadSamples(folder)).values()]
   const reads: Read[] = []
   for (const { name } of samples) {
-    reads.push({ name, expected: await expectedOf(name), extraction: null, failure: { ok: false, error: 'not_attempted', retry: true } })
+    reads.push({ name, expected: await expectedOf(name, folder), extraction: null, failure: { ok: false, error: 'not_attempted', retry: true } })
   }
+  const earlier = existsSync(results) ? (await readdir(results)).filter((file) => file.endsWith('.json')).sort() : []
+  const recorded = samples.filter(({ response }) => response.origin === 'recorded').map(({ name }) => name)
   console.log([
     `LIVE: this sends ${samples.length} documents to the Claude API and makes up to ${samples.length} paid calls, one per document.`,
     `Model: ${model}`,
     `Cost: at most about ${cost(samples.length * maxInputTokens, samples.length * maxOutputTokens)}, if every call reached its token limits.`,
     `Price: $${price.input} input and $${price.output} output per million tokens, checked on ${price.checked}.`,
+    'Every usable answer replaces the stored one in samples/<name>/response.json.',
+    ...(earlier.length ? [`THERE ARE RESULTS ALREADY: ${earlier.join(', ')}. They stay.`] : []),
+    ...(recorded.length ? [`THERE ARE RECORDED RESPONSES ALREADY: ${recorded.join(', ')}. They will be replaced.`] : []),
   ].join('\n'))
   if (!(await confirm())) {
     console.log('Stopped. Nothing was sent.')
     return null
   }
 
-  const source = { origin: 'recorded', model, date: new Date().toISOString().slice(0, 10) } as const
-  const content = () => `${JSON.stringify(evaluate(source, reads), null, 2)}\n`
+  const date = new Date().toISOString().slice(0, 10)
   // Before the first paid call, so a folder that cannot be written costs nothing.
-  const file = await createResultFile(results, `${source.date}-${model}`, content())
+  const run = await reserveResultFile(results, `${date}-${model}`)
+  const file = new URL(run, results)
+  const source = { origin: 'recorded', model, date, run } as const
+  const saveResult = () => save(file, evaluate(source, reads))
 
   for (const [index, sample] of samples.entries()) {
     const { name, expected } = reads[index]!
+    // If the process ends during the call, it may have been paid for.
+    reads[index] = { name, expected, extraction: null, failure: { ok: false, error: 'interrupted', retry: true } }
+    await saveResult()
     const answer = await askClaude(client, sample)
     const read: Read = 'ok' in answer
       ? { name, expected, extraction: null, failure: answer }
-      : toRead(name, expected, { ...answer, origin: 'recorded' })
+      : toRead(name, expected, { ...answer, origin: 'recorded', run })
     reads[index] = read
-    await writeFile(file, content())
+    await saveResult()
     // A refused, cut off or invalid answer is only in the result file. The stored response stays as it was.
-    if (read.extraction) await writeFile(new URL(`${name}/response.json`, responses), `${JSON.stringify(read.response, null, 2)}\n`)
+    if (read.extraction) await save(new URL(`${name}/response.json`, folder), read.response)
     console.log(`${index + 1}/${samples.length} ${name}: ${read.failure ? `failed (${read.failure.error}), stored response not changed` : 'read and saved'}`)
   }
 
@@ -225,13 +251,20 @@ export async function runLive({ client, confirm, responses, results }: LiveRun):
   return evaluation
 }
 
+/** Under another name first, so stopping midway never leaves half a file. */
+async function save(file: URL, content: unknown) {
+  const temporary = new URL(`${file.href}.tmp`)
+  await writeFile(temporary, `${JSON.stringify(content, null, 2)}\n`)
+  await rename(temporary, file)
+}
+
 /** Never replaces an earlier result: a second run on the same day gets "-2". */
-async function createResultFile(folder: URL, name: string, content: string): Promise<URL> {
+async function reserveResultFile(folder: URL, name: string): Promise<string> {
   await mkdir(folder, { recursive: true })
   for (let run = 1; ; run++) {
-    const file = new URL(`${name}${run > 1 ? `-${run}` : ''}.json`, folder)
+    const file = `${name}${run > 1 ? `-${run}` : ''}.json`
     try {
-      await writeFile(file, content, { flag: 'wx' })
+      await writeFile(new URL(file, folder), '', { flag: 'wx' })
       return file
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -239,21 +272,28 @@ async function createResultFile(folder: URL, name: string, content: string): Pro
   }
 }
 
-async function askInTerminal() {
+/** Ctrl-C and the end of the input close the terminal, which counts as a no. */
+const askInTerminal = () => new Promise<boolean>((resolve) => {
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
-  const answer = await terminal.question('Type "yes" to start: ')
-  terminal.close()
-  return answer.trim() === 'yes'
-}
+  terminal.on('close', () => resolve(false))
+  terminal.question('Type "yes" to start: ', (answer) => {
+    resolve(answer.trim() === 'yes')
+    terminal.close()
+  })
+})
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { live: { type: 'boolean' } } })
+  if (values.live && !process.env.ANTHROPIC_API_KEY?.trim()) {
+    console.error('--live needs ANTHROPIC_API_KEY. Set it in your shell. Without --live, the stored responses are scored for free.')
+    process.exit(1)
+  }
   // Only the flag can spend money, not EXTRACTOR in the environment.
   const config = extractorConfig({ ...process.env, EXTRACTOR: values.live ? 'live' : 'recorded' })
   if (config.mode === 'live') {
     const evaluation = await runLive({
       client: createClient(config.apiKey), confirm: askInTerminal,
-      responses: samplesFolder, results: new URL('../eval-results/', import.meta.url),
+      folder: samplesFolder, results: new URL('../eval-results/', import.meta.url),
     })
     if (evaluation?.documentsNotRead.length) process.exitCode = 1
   } else {

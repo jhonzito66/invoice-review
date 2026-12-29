@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock, test, type TestContext } from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { compare, evaluateStored, price, report, runLive, scoreValues, toRead } from '../../src/eval.ts'
 import { type Answer, createClient, model } from '../../src/extractor.ts'
 import { loadSamples, samplesFolder } from '../../src/samples.ts'
@@ -67,6 +68,8 @@ test('lines are compared by position, and one that only one side has is missing 
   assert.deepEqual(scoresOf([first!, third!]), [...all(2, 'wrong'), ...all(3, 'missing')])
   // The empty SKU of the extra line is not a value, so it does not count as a correct one either.
   assert.deepEqual(scoresOf([...clean.lines, { ...first!, sku: null }]), all(4, 'invented').slice(1))
+  const empty = { sku: null, description: ' ', quantity: null, unitPrice: null, amount: null }
+  assert.deepEqual(scoresOf([...clean.lines, empty]), ['lines.4 invented'])
   assert.equal(scoreValues({ expected: clean, extraction: { ...clean, lines: [...clean.lines, { ...first!, sku: null }] } }).length, 26 + 4)
 })
 
@@ -90,6 +93,20 @@ test('hand-written and recorded answers are never added up, and every table name
   assert.ok(!read!.includes('hand-written'))
 })
 
+test('answers of two runs are never added up, and each table says what is missing and where the whole run is', () => {
+  const evaluations = evaluateStored(names.map((name, index) => stored(name, { ...recorded(expected[name]!), run: index < 4 ? 'first.json' : 'second.json' })))
+  assert.deepEqual(evaluations.map(({ run, documentsScored }) => [run, documentsScored]), [['first.json', 4], ['second.json', 2]])
+  assert.match(report(evaluations[0]!), /NOT A COMPLETE SET\. Not in this table: two-page-eur, wrong-total\. The whole run is in server\/eval-results\/first\.json\n/)
+  const [complete] = evaluateStored(names.map((name) => stored(name, recorded(expected[name]!))))
+  assert.doesNotMatch(report(complete!), /NOT A COMPLETE SET/)
+})
+
+test('control and invisible characters of an answer are printed as codes', () => {
+  const supplierName = 'a\u001b[2J\u007f\u009b\u202e\u200b\u2028\u{e0041}é'
+  const [evaluation] = evaluateStored([stored('clean', recorded({ ...clean, supplierName }))])
+  assert.ok(report(evaluation!).includes(String.raw`"a\u001b[2J\u{7f}\u{9b}\u{202e}\u{200b}\u{2028}\u{e0041}é"`))
+})
+
 test('the stored responses of all samples can be scored', async () => {
   const evaluations = evaluateStored([...(await loadSamples()).values()].map(({ name, response }) => stored(name, response)))
   assert.deepEqual(evaluations.flatMap(({ documents }) => documents.map(({ name }) => name)).sort(), names)
@@ -103,13 +120,20 @@ const answer = (extraction: Extraction, stop_reason = 'end_turn') => ok({
   usage: { input_tokens: 2500, output_tokens: 700 },
 })
 
+async function temporaryFolder(t: TestContext) {
+  const path = await mkdtemp(join(tmpdir(), 'invoice-review-eval-'))
+  t.after(() => rm(path, { recursive: true }))
+  return pathToFileURL(`${path}/`)
+}
+
 /** runLive with a fake server and copies of the samples. "replies" are for the paid calls, in sample order. */
 async function live(t: TestContext, replies: Reply[], confirm = async () => true) {
-  const folder = await mkdtemp(join(tmpdir(), 'invoice-review-eval-'))
-  t.after(() => rm(folder, { recursive: true }))
+  const root = await temporaryFolder(t)
+  const folder = new URL('samples/', root)
   await cp(samplesFolder, folder, { recursive: true })
-  const responses = pathToFileURL(`${folder}/`)
-  const results = new URL('results/', responses)
+  const results = new URL('results/', root)
+  // The real ones may be recorded already.
+  for (const name of names) await writeFile(new URL(`${name}/response.json`, folder), JSON.stringify(handWritten(expected[name]!)))
   const log = t.mock.method(console, 'log', () => undefined)
   const output = () => log.mock.calls.map(({ arguments: [text] }) => text).join('\n')
   /** Number of paid calls. */
@@ -124,10 +148,9 @@ async function live(t: TestContext, replies: Reply[], confirm = async () => true
     assert.ok(reply, 'one paid call per document')
     return reply()
   })
-  const run = () => runLive({ client, confirm, responses, results })
-  const response = (name: string) => readJson(new URL(`${name}/response.json`, responses))
-  const original = (name: string) => readJson(new URL(`${name}/response.json`, samplesFolder))
-  return { run, output, results, response, original, calls: () => calls }
+  const run = () => runLive({ client, confirm, folder, results })
+  const response = (name: string) => readJson(new URL(`${name}/response.json`, folder))
+  return { run, output, results, response, calls: () => calls }
 }
 
 test('live mode says what it will cost and sends nothing without a yes', async (t) => {
@@ -150,7 +173,7 @@ test('a live run saves every answer as recorded, and a result file', async (t) =
   for (const name of names) {
     assert.deepEqual(await response(name), {
       origin: 'recorded', model: 'claude-that-answered', date: '2027-01-02', stopReason: 'end_turn',
-      text: JSON.stringify(expected[name]), usage: { inputTokens: 2500, outputTokens: 700 },
+      text: JSON.stringify(expected[name]), usage: { inputTokens: 2500, outputTokens: 700 }, run: `2027-01-02-${model}.json`,
     }, name)
   }
   const file = new URL(`2027-01-02-${model}.json`, results)
@@ -163,20 +186,24 @@ test('a live run saves every answer as recorded, and a result file', async (t) =
   assert.match(output(), /Used 15000 input and 4200 output tokens, about \$0\.15\./)
   assert.ok(!(text + output()).includes('SECRET'), 'the key is nowhere')
 
+  assert.ok(!output().includes('ALREADY'))
   await run()
+  assert.ok(output().includes(`THERE ARE RESULTS ALREADY: 2027-01-02-${model}.json. They stay.`))
+  assert.ok(output().includes(`THERE ARE RECORDED RESPONSES ALREADY: ${names.join(', ')}. They will be replaced.`))
+  assert.equal((await response('clean')).run, `2027-01-02-${model}-2.json`)
   assert.deepEqual((await readdir(results)).sort(), [`2027-01-02-${model}-2.json`, `2027-01-02-${model}.json`])
   assert.equal(await readFile(file, 'utf8'), text, 'the first result stays')
 })
 
 test('a failure midway keeps the paid answers, names what is missing and leaves good responses alone', async (t) => {
   const failed: Reply = () => Response.json({ type: 'error', error: { type: 'x', message: 'SECRET' } }, { status: 500 })
-  const { run, output, results, response, original } = await live(t, [
+  const { run, output, results, response } = await live(t, [
     answer(expected.clean!), failed, answer(expected.injection!, 'refusal'), ...names.slice(3).map((name) => answer(expected[name]!)),
   ])
   const evaluation = await run()
   assert.equal((await response('clean')).origin, 'recorded')
   assert.equal((await response('wrong-total')).origin, 'recorded')
-  for (const name of ['duplicate', 'injection']) assert.deepEqual(await response(name), await original(name), name)
+  for (const name of ['duplicate', 'injection']) assert.deepEqual(await response(name), handWritten(expected[name]!), name)
 
   const [file] = await readdir(results)
   const result = await readJson(new URL(file!, results))
@@ -199,6 +226,45 @@ test('a run that is stopped midway has every answer so far on disk', async (t) =
   await run()
   const [result, duplicate] = atThird
   assert.deepEqual(result.documentsNotRead, names.slice(2))
-  assert.equal(result.documents[2].failure.error, 'not_attempted')
+  assert.deepEqual(result.documents.slice(2).map((one: any) => one.failure.error), ['interrupted', 'not_attempted', 'not_attempted', 'not_attempted'])
   assert.equal(duplicate.origin, 'recorded')
+})
+
+test('the command spends money only with the flag, a key and a "yes"', async (t) => {
+  // A copy, because the command writes next to itself. Every connection attempt is printed and refused.
+  const root = await temporaryFolder(t)
+  const project = new URL('../../../', import.meta.url)
+  await mkdir(new URL('server/', root))
+  await cp(new URL('server/src/', project), new URL('server/src/', root), { recursive: true })
+  await cp(new URL('package.json', project), new URL('package.json', root))
+  await cp(samplesFolder, new URL('samples/', root), { recursive: true })
+  await symlink(new URL('node_modules', project), new URL('node_modules', root))
+  await writeFile(new URL('block.mjs', root), `import { Socket } from 'node:net'
+    Socket.prototype.connect = () => { console.log('CONNECT'); throw new Error('Tests must not use the network') }`)
+  const run = (args: string[], input: string, env = {}) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath,
+      ['--import', new URL('block.mjs', root).href, fileURLToPath(new URL('server/src/eval.ts', root)), ...args],
+      { input, env, encoding: 'utf8', timeout: 20_000 })
+    return { status, stdout, stderr, attempts: stdout.split('CONNECT').length - 1 }
+  }
+  const key = { ANTHROPIC_API_KEY: 'SECRET-KEY' }
+
+  for (const input of ['y\n', 'YES\n', '\n', '']) {
+    const { status, stdout, stderr, attempts } = run(['--live'], input, key)
+    assert.deepEqual([status, stderr, attempts], [0, '', 0], JSON.stringify(input))
+    assert.match(stdout, /Stopped\. Nothing was sent\.\n$/)
+  }
+  const stored = run([], 'yes\n', { ...key, EXTRACTOR: 'live' })
+  assert.deepEqual([stored.status, stored.attempts], [0, 0])
+  assert.match(stored.stdout, /RESPONSES, model: /)
+  assert.doesNotMatch(stored.stdout, /LIVE:/)
+  const noKey = run(['--live'], 'yes\n')
+  assert.deepEqual([noKey.status, noKey.attempts, noKey.stdout], [1, 0, ''])
+  assert.match(noKey.stderr, /^--live needs ANTHROPIC_API_KEY\..*\n$/)
+  assert.ok(!(await readdir(new URL('server/', root))).includes('eval-results'))
+
+  const blocked = run(['--live'], 'yes\n', key)
+  assert.deepEqual([blocked.status, blocked.stderr, blocked.attempts], [1, '', names.length], 'one free count per document, and no second try')
+  assert.match(blocked.stdout, /INCOMPLETE\. Not read: clean, /)
+  assert.ok(!blocked.stdout.includes('SECRET'))
 })

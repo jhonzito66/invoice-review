@@ -9,11 +9,11 @@ export type Sample = InvoiceFile & { name: string; fileName: string; response: A
 export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 /** The bundled samples in name order, indexed by the SHA-256 of the document. */
-export async function loadSamples(): Promise<Map<string, Sample>> {
+export async function loadSamples(folder = samplesFolder): Promise<Map<string, Sample>> {
   const samples = new Map<string, Sample>()
-  const entries = await readdir(samplesFolder, { withFileTypes: true })
+  const entries = await readdir(folder, { withFileTypes: true })
   for (const name of entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
-    const files = new URL(`${name}/`, samplesFolder)
+    const files = new URL(`${name}/`, folder)
     const isPhoto = (await readdir(files)).includes('document.jpg')
     const extension = isPhoto ? 'jpg' : 'pdf'
     const bytes = await readFile(new URL(`document.${extension}`, files))

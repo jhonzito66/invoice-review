@@ -14,6 +14,8 @@ export type Answer = ExtractionMeta & {
   stopReason: Anthropic.StopReason | null
   text: string
   requestId?: string
+  /** Of a recorded answer: the result file of the evaluation that paid for it. */
+  run?: string
   /** For people who read the file. */
   note?: string
 }
@@ -82,11 +84,13 @@ export function liveExtractor(client: Anthropic): Extract {
 }
 
 /**
- * Two settings the environment must not change: ANTHROPIC_BASE_URL would send the key and the document elsewhere,
- * and ANTHROPIC_LOG=debug would print whole requests.
+ * Three settings the environment must not change: ANTHROPIC_BASE_URL would send the key and the document elsewhere,
+ * ANTHROPIC_LOG=debug would print whole requests, and ANTHROPIC_CUSTOM_HEADERS could replace the key, so that another account pays.
  */
-export const createClient = (apiKey: string, fetch?: typeof globalThis.fetch) =>
-  new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', logLevel: 'off', fetch })
+export function createClient(apiKey: string, fetch?: typeof globalThis.fetch) {
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS // The SDK has no option to ignore it.
+  return new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', logLevel: 'off', fetch })
+}
 
 // Asking the model to ignore instructions in the document helps, but nothing relies on it: the request has no tools,
 // the schema has no decision in it, and the checks and the approval happen elsewhere.

@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { after, beforeEach, mock, test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import pg from 'pg'
 import { checkInvoice } from '../../src/checks.ts'
 import { createPool } from '../../src/db.ts'
 import { type Extract, type Failure, type Outcome, recordedExtractor, validate } from '../../src/extractor.ts'
-import { loadSamples } from '../../src/samples.ts'
+import { loadSamples, samplesFolder } from '../../src/samples.ts'
 import { fieldsSchema } from '../../src/schema.ts'
 import { processNext, startWorker } from '../../src/worker.ts'
 import { testDatabase } from './helpers.ts'
@@ -28,7 +29,12 @@ beforeEach(async () => {
   await pool.query(`UPDATE invoices SET status = 'needs_review', claim_id = NULL WHERE status IN ('queued', 'processing')`)
 })
 
+// Answers made from the expected values, because a live run replaces the stored ones.
 const samples = await loadSamples()
+for (const one of samples.values()) {
+  const text = await readFile(new URL(`${one.name}/expected.json`, samplesFolder), 'utf8')
+  one.response = { origin: 'hand-written', model: 'none', date: '2026-12-29', stopReason: 'end_turn', text, usage: null }
+}
 const sample = (name: string) => [...samples.values()].find((one) => one.name === name)!
 const clean = sample('clean')
 const read = validate(clean.response) as Outcome & { ok: true }

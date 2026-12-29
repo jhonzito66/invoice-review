@@ -164,6 +164,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Problem, short GIF, how it works, quick start with and without a key, decisions and trade-offs, evaluation, known limits (no login, tax-inclusive prices, fixed catalogue, simulated photo, small sample), privacy note, link to the AI workflow.
 - **Done when:** The first screen explains the project without scrolling; every command was run from a clean clone; AC23 holds; images have alt text; the GIF is under 5 MB.
 - **Depends on:** T15, T17 (or its skip)
+- **Note:** Do not quote the score of the `discount` field alone: 5 of the 6 documents have no discount, so "absent on both sides" makes most of it.
 
 ### T20 - Complete the AI workflow document
 - **Files:** `docs/ai-workflow.md`
