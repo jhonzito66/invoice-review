@@ -76,6 +76,10 @@ in T01, so later tasks do not touch the lockfile.
 - **Depends on:** T07, T08
 - **Design note:** History events about lines store the line number and description, because a line can be removed later.
 - **Note:** Save the checks as `detail.checks` of the `approved` or `rejected` event. Without them the invoice detail silently shows today's checks instead of those at the decision.
+- **Notes from T08:**
+  - Stopping during a live read loses a paid answer unless the process waits for `worker.stop()`, up to about 255 seconds. `main.ts` must choose this on purpose.
+  - Retry sets `status` to `queued`, `attempts` to 0, `available_at` to now and `last_error` to null. Without the reset of `attempts`, the invoice comes straight back as `interrupted`.
+  - [design.md](design.md#copy) needs text for the `last_error` codes `interrupted` (every attempt died or could not save) and `unexpected`.
 
 ## Phase 3: Web
 
@@ -107,6 +111,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** From a clean clone without `.env`, `docker compose up` serves the app in recorded mode; data survives a restart; no key is stored in the image.
 - **Depends on:** T09, T10
 - **Note:** The health check must call `localhost`: the server refuses any other `Host` with 403.
+- **Note:** Set `log_error_verbosity=terse` for PostgreSQL in Compose and test it: its own log can quote a document that it refused.
 
 ### T14 - End-to-end and accessibility tests
 - **Files:** `web/playwright.config.ts`, `web/e2e/review.spec.ts`, `web/e2e/a11y.spec.ts`, `.github/workflows/ci.yml`
