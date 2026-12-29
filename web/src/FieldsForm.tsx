@@ -40,7 +40,7 @@ const supplierName = ({ suppliers }: Form, id: string | null | undefined) => sup
 
 /** What the value was before a person changed it, or null if it is still that. */
 function originalOf(form: Form, path: string): { source: string; value: string | null } | null {
-  const { invoice: { extraction, history }, values } = form
+  const { invoice: { extraction, extractionMeta, history }, values } = form
   if (!extraction) return null
   const value = valueAt(values, path)
   if (path === 'supplierId') {
@@ -50,7 +50,7 @@ function originalOf(form: Form, path: string): { source: string; value: string |
     return matched === supplierName(form, value) ? null : { source: 'System matched', value: matched }
   }
   const read = valueAt({ supplierId: null, fields: extraction }, path)
-  return read === undefined || read === value ? null : { source: 'Model read', value: read }
+  return read === undefined || read === value ? null : { source: extractionMeta?.origin === 'hand-written' ? 'Sample response' : 'Model read', value: read }
 }
 
 /** Everything the control and its notes need. A new line has one note of its own, so its values have none. */
@@ -179,7 +179,7 @@ const onNarrow = (changed: () => void) => {
 
 function Lines({ form }: { form: Form }) {
   const { decided, values: { fields: { lines } }, invoice } = form
-  const { extraction } = invoice
+  const { extraction, extractionMeta } = invoice
   const about = look(form, 'lines')
   const isNarrow = useSyncExternalStore(onNarrow, () => narrow.matches)
   // Stacked, the description comes first. The order here is also the one of the Tab key.
@@ -225,7 +225,7 @@ function Lines({ form }: { form: Form }) {
                 {(isAdded || noted.length > 0) && (
                   <tr className="line-notes">
                     <td colSpan={names.length}>
-                      {isAdded && <p className="note"><strong className="by-person">Added.</strong>{extraction && ' Not read by the model'}</p>}
+                      {isAdded && <p className="note"><strong className="by-person">Added.</strong>{extraction && (extractionMeta?.origin === 'hand-written' ? ' Not in the sample response' : ' Not read by the model')}</p>}
                       {noted.map((column) => <Notes key={column} form={form} path={path(column)} column={columns[column]} />)}
                     </td>
                   </tr>

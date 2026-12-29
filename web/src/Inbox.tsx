@@ -5,14 +5,18 @@ import { formatMoney, isBeingRead, Notice, Page, Status, statuses, useAnnouncer 
 
 /** In the order of the screen, which is not the server's. Always shown, so the list below does not jump. */
 const samples = [
-  ['clean', 'Clean invoice'], ['messy-photo', 'Messy photo'], ['wrong-total', 'Wrong total'],
-  ['duplicate', 'Duplicate'], ['injection', 'Hidden instructions'], ['two-page-eur', 'Two pages, EUR'],
+  ['clean', 'Clean invoice', 'Everything adds up.'],
+  ['messy-photo', 'Messy photo', 'A creased paper photo, not a PDF.'],
+  ['wrong-total', 'Wrong total', 'The amounts do not add up.'],
+  ['duplicate', 'Duplicate', 'Same number as the clean invoice.'],
+  ['injection', 'Hidden instructions', 'Hidden text says to approve it.'],
+  ['two-page-eur', 'Two pages, EUR', 'The lines continue on page 2.'],
 ] as const
 
 const maxFileSize = 5 * 1024 * 1024
 
 // The limit keeps one stuck request from blocking the queue. Sending again is safe: the server refuses a file it has.
-const post = (path: string, body?: FormData) => request(path, { method: 'POST', body, signal: AbortSignal.timeout(120_000) })
+const post = (path: string, body?: FormData) => request<{ id: string }>(path, { method: 'POST', body, signal: AbortSignal.timeout(120_000) })
 
 async function upload(file: File) {
   // The server also checks this. Here it saves reading and sending a file that would be refused.
@@ -26,11 +30,12 @@ async function upload(file: File) {
   } catch {
     throw new RequestError(400, { code: 'unreadable', message: 'This file could not be opened. Choose another one.' })
   }
-  await post('/api/invoices', body)
+  return post('/api/invoices', body)
 }
 
-type Job = { name: string; send: () => Promise<unknown> }
-type Result = Job & { error: RequestError | null }
+type Job = { name: string; send: () => Promise<{ id: string }> }
+/** `id` is the invoice, also if the file was there before. */
+type Result = Job & { id?: string; error: RequestError | null }
 
 /** Sends jobs one by one. Jobs added meanwhile wait for their turn. `pending` names the one being sent, then those waiting. */
 function useIntake(onResult: (result: Result) => void) {
@@ -54,7 +59,8 @@ function useIntake(onResult: (result: Result) => void) {
     if (!idle || jobs.length === 0) return
     setResults(keep)
     for (let job; (job = queue.current[0]);) {
-      const result = { ...job, error: await job.send().then(() => null, (error: RequestError) => error) }
+      const answer = await job.send().then(({ id }) => ({ id, error: null }), (error: RequestError) => ({ id: idOf(error), error }))
+      const result = { ...job, ...answer }
       setResults((all) => [...all, result])
       queue.current.shift()
       setPending(queue.current.map(({ name }) => name))
@@ -64,8 +70,10 @@ function useIntake(onResult: (result: Result) => void) {
   return { pending, results, add }
 }
 
+const idOf = (error: RequestError) => (error.details as { id?: string } | undefined)?.id
+
 function Refused({ error, about }: { error: RequestError; about?: string }) {
-  const existing = (error.details as { id?: string } | undefined)?.id
+  const existing = idOf(error)
   return (
     <Notice about={about} message={error.message}>
       {existing && <a href={`/invoices/${existing}`}>Open the existing invoice</a>}
@@ -142,7 +150,7 @@ function Upload({ meta, onResult }: { meta: Meta | null; onResult: (result: Resu
 function Samples({ onResult }: { onResult: (result: Result) => void }) {
   const { pending, results, add } = useIntake(onResult)
 
-  function item([name, label]: typeof samples[number]) {
+  function item([name, label, about]: typeof samples[number]) {
     const busy = pending.includes(label)
     const result = busy ? undefined : results.find((other) => other.name === label)
     const load = () => add(
@@ -153,7 +161,16 @@ function Samples({ onResult }: { onResult: (result: Result) => void }) {
       <li key={name}>
         <div>
           {label}
-          {result && (result.error ? <Refused error={result.error} /> : <p className="note">Added to the list below.</p>)}
+          {result?.error && result.error.code !== 'same_file' ? <Refused error={result.error} /> : (
+            <p className="note">
+              {!result ? about : (
+                <>
+                  {result.error ? 'Already in the list.' : 'Added to the list below.'}{' '}
+                  <a href={`/invoices/${result.id}`}>Open it<span className="visually-hidden"> ({label})</span></a>
+                </>
+              )}
+            </p>
+          )}
         </div>
         <button
           type="button" className="button" aria-label={`Load sample: ${label}`} aria-disabled={busy}
@@ -236,7 +253,7 @@ export function Inbox({ meta }: { meta: Meta | null }) {
   }, [])
 
   return (
-    <Page title="Inbox" meta={meta}>
+    <Page title="Invoices" meta={meta}>
       <div className="inbox">
         <div className="intro">
           <h1>Invoices</h1>

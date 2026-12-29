@@ -173,11 +173,12 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 | Corrected and saved | 1px edge border | **Corrected.** Model read: 176.64 |
 | Needs a reason | 2px reason border, `aria-invalid` | diamond + message |
 | Must fix | 2px fail border, `aria-invalid` | octagon + message |
-| Read-only (decided) | No border or input; plain text in the same position. Empty: "None" in graphite | model note stays |
+| Read-only (decided) | No border or input; plain text right under its label, which is graphite. Lines and totals keep their columns. Empty: "None" in graphite | model note stays |
 
 - "Edited." and "Corrected." are pen, `--strong`. "Model read: ..." is graphite. Never strike the model's value through: it must stay legible.
 - Show the note only when the value differs from the model's. If the model found nothing: "**Corrected.** Model read: nothing".
   Without a model's answer (manual entry) there is no note: every value is a person's.
+- A hand-written sample was not read by a model: "**Corrected.** Sample response: 176.64". "Model read" is only for recorded and live answers.
 - The supplier is matched by software, not read: "**Corrected.** System matched: \<supplier\>", or "System matched: nothing".
 - The lines as a whole count as edited when any line differs from the saved ones.
 - Compensate padding for the 2px border, so nothing shifts.
@@ -196,7 +197,7 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 - Every input has its own name, such as `aria-label="Line 2, unit price"`. Names never depend on table headers.
 - Row messages and notes go in one full-width row under the line, each starting with the column: "Amount: 5 x 8.90 = 44.50, but the
   line says 45.50." Tie them to the input with `aria-describedby`.
-- A line added by a person shows "**Added.** Not read by the model".
+- A line added by a person shows "**Added.** Not read by the model", or "Not in the sample response".
 - **Add line** sits under the last row and moves focus to the new SKU. **Remove** acts at once, because nothing is saved yet and Discard
   brings it back. Focus goes to the same column of the next line, then the previous line, then Add line.
 - **Empty:** "No lines yet. An invoice needs at least one line with an amount." and Add line. Only "No lines yet." when the problem below says the rest.
@@ -224,10 +225,10 @@ high, so it never eats a zoomed screen.
 | Problems | "2 problems to review" (octagon if any must be fixed, else diamond) | Go to problem / Next problem, Go to decision (text) |
 | Clean | "All checks pass" (pass, tick) | Go to decision (secondary) |
 | Unsaved | "1 unsaved change" + small "Checks are from the last save." | Save and check (primary), Discard |
-| Changed by somebody else, with unsaved values | "This invoice changed. Save is unavailable." | Save and check (unavailable: moves focus to the notice), Discard |
+| Changed by somebody else, with unsaved values | "This invoice changed. See the message above." | Save and check (unavailable: moves focus to the notice), Discard |
 | Saving | same text | "Saving..." |
 | Discard asked | "Discard 3 changes? This cannot be undone." | Keep editing, Discard changes |
-| Decided | "Approved by Dana Reyes, 3 Nov 2026, 09:20" (pen) | none |
+| Decided | "Approved by Dana Reyes, 3 Nov 2026, 09:20" (pen) | All invoices (link, the next stop after the focused text) |
 
 A "problem" is one failed result, so three missing required fields are three problems. Never show "9 of 11".
 
@@ -237,7 +238,7 @@ A "problem" is one failed result, so three missing required fields are three pro
 - Item: icon; the field's label as a link; level in words ("Must fix" or "Needs a reason"); then the sentence in ink.
   When its field was edited: graphite icon and "Edited, not checked yet".
 - The first three are shown, the rest in a closed `<details>`: "4 more problems". Go to problem still visits them all.
-- Then `<details>`: "9 checks passed", closed. Inside, one line per check with tick and name.
+- Then `<details>`: "9 checks passed", closed. Its summary is a target of at least 24px, taller with `(pointer: coarse)`. Inside, one line per check with tick and name.
 - After a decision everything is in one open `<details>`, "Checks at the time of the decision": failed checks with a graphite icon and the word
   "Failed", then the passed ones, in two columns from 40em. Nothing is red: there is nothing left to do.
 
@@ -354,7 +355,8 @@ PB-20481 · messy-photo.jpg
 - Visually hidden labels precede file, number, total and time. Currency comes before the amount, so figures align on the right.
 - Undecided rows have `--strong` supplier names. Decided rows are regular. No filters: they are not in the spec.
 - Sample "Load" buttons are named "Load sample: Clean invoice". While sending or waiting its turn, a button says "Loading..." and ignores
-  clicks. The result shows under the sample's name: "Added to the list below.", or the notice.
+  clicks. A line under the sample's name says what it shows, until the result replaces it:
+  "Added to the list below. Open it", or "Already in the list. Open it" as a plain note, or the notice for a real failure.
 
 **States**
 
@@ -487,7 +489,7 @@ are 1rem, so iOS does not zoom on focus.
 | State | Sheet shows |
 |---|---|
 | Loading | "Loading invoice..." after 300 ms |
-| Not found | Notice: "This invoice does not exist." Link: All invoices |
+| Not found | Title and heading "Not found". Notice: "This invoice does not exist." with the link All invoices. The same for any other unknown address |
 | Waiting or Reading | Title is the file name. "This invoice is being read. You can leave this page; it will be in the list." The document is visible. Polls. No form |
 | Needs review | As drawn |
 | Reading failed | Notice above the bar with the reason and "Try reading again", which goes away after the first save. Empty, editable form |
@@ -499,7 +501,7 @@ are 1rem, so iOS does not zoom on focus.
 | Changed since opened, nothing unsaved | Notice above the bar. The old values stay until "Show the current values", because a decision is about what was read. Pressing Approve or Reject moves to the notice. A decision, or a new read, by somebody else is shown at once |
 | Duplicate on approve (409) | Notice above the bar with a link to the approved invoice |
 | Approved or Rejected | Same layout, plain text for inputs, bar in Decided state, reason under the Decision heading, no buttons |
-| Document cannot be shown | In the pane: "This browser cannot show the document here." Link: Open original |
+| Document cannot be shown | In the pane: "This browser cannot show the document here." Link: Open original, at every width |
 | Image did not load | In the pane: "The document did not load." It is tried again when the invoice reloads |
 
 ### Keyboard and focus
@@ -534,7 +536,7 @@ No single-key shortcuts: they clash with screen readers and typing, and need a h
 
 - `<header>`, `<main>` with the form, `<aside aria-label="Original document">`. One `h1`; `h2` for Checks (visually hidden), Invoice, Lines,
   Decision, History, Original document.
-- Page titles: "1 problem - Pebblewick PB-20481 - Invoice review"; "Inbox - Invoice review".
+- Page titles: "1 problem - Pebblewick PB-20481 - Invoice review"; "Invoices - Invoice review".
 - One polite live region per screen, for changes that do **not** move focus: upload results, status changes from polling, "1 unsaved change"
   (first change only). Moving focus is its own announcement, so never do both.
 - `<iframe title="Original document, march-invoice.pdf">`; images use `alt="Original document, messy-photo.jpg"`.
@@ -562,7 +564,9 @@ or "we". Angle brackets are values.
 | Under the title | A model reads each invoice. You check it against the original, correct it, then approve or reject it. |
 | Upload area | Upload an invoice / Drop it here or choose a file. PDF, PNG, JPEG or WebP, up to 5 MB |
 | Upload area, recorded mode | Recorded mode reads only the samples. For your own file, you type the values. |
-| Sample loaded | Added to the list below. |
+| Under each sample | Clean invoice: Everything adds up. / Messy photo: A creased paper photo, not a PDF. / Wrong total: The amounts do not add up. / Duplicate: Same number as the clean invoice. / Hidden instructions: Hidden text says to approve it. / Two pages, EUR: The lines continue on page 2. |
+| Sample loaded | Added to the list below. **Open it** |
+| Sample loaded before | Already in the list. **Open it** |
 
 **Upload**
 
@@ -635,7 +639,7 @@ or "we". Angle brackets are values.
 | No answer to a decision | **The approval may not be saved.** / **The rejection may not be saved.** The server is not responding. **Try again** |
 | Server error (500) on save | **Your changes were not saved.** Something went wrong on the server. Your changes are still on screen. **Try again** |
 
-**History:** "System stored messy-photo.jpg" / "Model read the invoice (hand-written sample response)" / "Model could not read the invoice: \<reason\>"
+**History:** "System stored messy-photo.jpg" / "Model read the invoice (recorded response, \<model\>, \<date\>)" / "System loaded a hand-written sample response" / "Model could not read the invoice: \<reason\>"
 / "Dana Reyes changed Total from 176.64 to 170.64" / "... removed line 2: \<description\>, \<amount\>" / "... added line 4" / "... asked for another read" /
 "... approved the invoice. Reason: \<reason\>" / "... rejected the invoice. Reason: \<reason\>".
 
@@ -648,9 +652,9 @@ natural pointer speed, no zooms or captions. Use the image sample: it renders as
 |---|---|
 | 0 s | Review of `messy-photo`. Bar: "1 problem to review". The photo is beside the form |
 | 2 s | Click **Go to problem**. The page scrolls to Total; the focus ring is on 176.64. One rule under it. The message gives both amounts and the difference |
-| 5 s | Type 170.64, as on the photo. Border turns pen. Note: "**Edited.** Model read: 176.64". Bar: "1 unsaved change" |
+| 5 s | Type 170.64, as on the photo. Border turns pen. Note: "**Edited.** Sample response: 176.64". Bar: "1 unsaved change" |
 | 7 s | Press Enter. "Saving..." |
-| 8 s | **The settle.** In one paint the message goes and the bar says "All checks pass" with a green tick. Then the second rule is drawn from right to left in 240 ms. Note: "**Corrected.** Model read: 176.64". The page does not scroll |
+| 8 s | **The settle.** In one paint the message goes and the bar says "All checks pass" with a green tick. Then the second rule is drawn from right to left in 240 ms. Note: "**Corrected.** Sample response: 176.64". The page does not scroll |
 | 10 s | Scroll to Decision. Click **Approve invoice** |
 | 12 s | The bar, in pen: "Approved by Dana Reyes, 3 Nov 2026, 09:20". Inputs become text. The history ends with the correction and the approval |
 

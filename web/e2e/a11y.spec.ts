@@ -24,8 +24,8 @@ for (const width of [1440, 360]) {
       await add(request, 'messy-photo')
       await page.reload()
       await button(page, 'Load sample: Clean invoice').click()
-      await expect(page.getByRole('link', { name: 'Open the existing invoice' })).toBeVisible()
-      await scan(page, 'list, and a refused sample')
+      await expect(page.getByText('Already in the list. Open it')).toBeVisible()
+      await scan(page, 'list, and a sample that was there before')
     })
 
     test('Review', async ({ page, request }) => {

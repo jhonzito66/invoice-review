@@ -70,7 +70,8 @@ reason, so that a person can type the data, try again or reject it. No invoice g
 3. The worker reads the invoice, validates the answer, matches the supplier, and moves it to "Needs review".
 4. **Review.** The original is on one side, the fields on the other. Failed checks are listed at the top, and each links to its
    field. The field says what is wrong in words, not only with colour.
-5. The person corrects a field and saves. Checks run again on the server. The field keeps showing "Model read: ...".
+5. The person corrects a field and saves. Checks run again on the server. The field keeps showing "Model read: ...",
+   or "Sample response: ..." for a hand-written sample.
 6. The person enters their name and approves. If a check still fails but may be overridden, a written reason is required.
 7. The invoice becomes read-only, showing the decision, the checks as they stood at that moment, and the full history.
 

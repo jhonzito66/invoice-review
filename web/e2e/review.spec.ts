@@ -29,17 +29,20 @@ test('AC20: a sample is read, corrected, approved with a reason, and its history
   await expect(button(page, 'Save and check')).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.getByText('All checks pass')).toBeVisible()
-  await expect(page.getByText('Corrected. Model read: 176.64')).toBeVisible()
+  await expect(page.getByText('Corrected. Sample response: 176.64')).toBeVisible()
 
   await page.getByLabel('Reason').fill('Agreed by phone')
   await button(page, 'Approve invoice').click()
   await expect(decision(page, 'Approved by Ana')).toBeFocused()
   await expect(page.getByLabel('Your name')).toHaveCount(0)
   await expect(history(page)).toHaveText([
-    /^System stored/, /^Model read the invoice \(/, /^Ana changed Total from 176\.64 to 170\.64/, /^Ana approved the invoice\. Reason: Agreed by phone/,
+    /^System stored/, /^System loaded a hand-written sample response/, /^Ana changed Total from 176\.64 to 170\.64/, /^Ana approved the invoice\. Reason: Agreed by phone/,
   ])
 
-  await page.getByRole('link', { name: 'All invoices' }).click()
+  // The way back is the next stop after the result.
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'All invoices' }).last()).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(row).toContainText('Approved')
   await expect(row).toContainText('USD 170.64')
 })
@@ -173,6 +176,14 @@ test('leaving with unsaved values asks first', async ({ page, request }) => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 360, height: 740 } })
+
+  test('a browser without a PDF viewer gets a link in place of the document', async ({ page, request }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false }))
+    await open(page, await add(request, 'clean'))
+    const pane = page.getByRole('complementary', { name: 'Original document' })
+    await expect(pane.getByText('This browser cannot show the document here.')).toBeVisible()
+    await expect(pane.getByRole('link', { name: 'Open original' })).toBeVisible()
+  })
 
   test('"Go to problem" shows the whole field, clear of the sticky bar', async ({ page, request }) => {
     await open(page, await add(request, 'wrong-total'))

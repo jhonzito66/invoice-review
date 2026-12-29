@@ -30,6 +30,9 @@ export function originText({ origin, model, date }: ExtractionMeta) {
   return origin === 'recorded' ? `Recorded response, ${model}, ${date}` : `Read by ${model}, ${date}`
 }
 
+/** A person typed this answer, so the history must not show the model as its author. */
+const isHandWritten = ({ type, detail }: HistoryEvent) => type === 'extracted' && detail.origin === 'hand-written'
+
 function changeText(change: FieldChange) {
   const { field, line } = change
   if (change.change === 'added') return `added line ${line}`
@@ -48,6 +51,7 @@ function Entry({ events }: { events: HistoryEvent[] }): ReactNode {
   switch (type) {
     case 'uploaded': return <><strong>System</strong> stored {String(detail.fileName)}</>
     case 'extracted': {
+      if (isHandWritten(events[0]!)) return <><strong>System</strong> loaded a hand-written sample response</>
       const origin = originText(detail as ExtractionMeta)
       return <><strong>Model</strong> read the invoice ({origin[0]!.toLowerCase() + origin.slice(1)})</>
     }
@@ -85,7 +89,7 @@ export function History({ events }: { events: HistoryEvent[] }) {
       <h2>History</h2>
       <ol>
         {entries.map((entry) => (
-          <li key={entry[0]!.id} className={entry[0]!.actorType}>
+          <li key={entry[0]!.id} className={isHandWritten(entry[0]!) ? 'system' : entry[0]!.actorType}>
             <div><Entry events={entry} /></div>
             <time dateTime={entry[0]!.at}>{fullTime(entry[0]!.at)}</time>
           </li>
