@@ -131,7 +131,7 @@ One migration: `server/db/001_init.sql`. The project is new, so no number is tak
 | `extraction jsonb`, `extraction_meta jsonb` | The model's validated answer, written once; origin, model, date, token counts |
 | `fields jsonb` | Current values. Starts as a copy of the extraction; each line gets a stable `id` |
 | `supplier_id` | Set by exact match or by the person |
-| `invoice_number_key` | Generated: upper case, whitespace removed, from `fields->>'invoiceNumber'` |
+| `invoice_number_key` | Generated: `upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u2007\u202f\ufeff]', '', 'g'))`. The listed characters are no-break spaces that `\s` misses |
 | `version int` | Optimistic locking |
 | `decided_by`, `decided_at`, `decision_reason` | |
 
@@ -140,7 +140,7 @@ The rules that matter:
 ```sql
 CONSTRAINT decided_by_a_person CHECK (
   (status IN ('approved','rejected')) =
-  (decided_by IS NOT NULL AND btrim(decided_by) <> '' AND decided_at IS NOT NULL)),
+  (decided_by IS NOT NULL AND decided_by ~ '\S' AND decided_at IS NOT NULL)),
 CONSTRAINT approved_is_identifiable CHECK (
   status <> 'approved' OR
   (supplier_id IS NOT NULL AND invoice_number_key IS NOT NULL AND invoice_number_key <> ''))

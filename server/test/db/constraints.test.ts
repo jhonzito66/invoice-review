@@ -46,6 +46,8 @@ test('two migrations at once, from an empty database, apply each file once', asy
 test('tests refuse a database whose name does not end in _test', async () => {
   const url = new URL(process.env.TEST_DATABASE_URL!)
   url.pathname = '/postgres'
+  // If the guard ever breaks, this test must fail without erasing anything.
+  url.searchParams.set('options', '-c default_transaction_read_only=on')
   await assert.rejects(testDatabase(url.href), /Refusing to erase database "postgres"/)
 })
 
@@ -58,11 +60,15 @@ test('a connection lost during a transaction rejects without ending the process'
   assert.equal((await pool.query('SELECT 1')).rowCount, 1)
 })
 
+test('a transaction that cannot commit rejects, even if the failed query was swallowed', async () => {
+  await assert.rejects(transaction(pool, (client) => client.query('SELECT 1/0').catch(() => 'swallowed')), /rolled back/)
+})
+
 test('a decision needs a name and a time', async () => {
   const id = await insertInvoice()
   for (const status of ['approved', 'rejected']) {
-    for (const [by, at] of [[null, null], [null, '2026-01-02'], ['Ana', null], ['  ', '2026-01-02']] as const) {
-      await assert.rejects(decide(id, status, by, at), { constraint: 'decided_by_a_person' }, `${status} ${by} ${at}`)
+    for (const [by, at] of [[null, null], [null, '2026-01-02'], ['Ana', null], ['  ', '2026-01-02'], ['\t\n', '2026-01-02']] as const) {
+      await assert.rejects(decide(id, status, by, at), { constraint: 'decided_by_a_person' }, JSON.stringify([status, by, at]))
     }
   }
   assert.equal(await statusOf(id), 'needs_review')
@@ -71,7 +77,7 @@ test('a decision needs a name and a time', async () => {
 })
 
 test('an approved invoice needs a supplier and a number', async () => {
-  const unidentified = [{ supplier: null }, { number: null }, { number: ' ' }]
+  const unidentified = [{ supplier: null }, { number: null }, { number: ' ' }, { number: '\u00a0' }]
   for (const invoice of unidentified) {
     await assert.rejects(decide(await insertInvoice(invoice), 'approved'), { constraint: 'approved_is_identifiable' })
   }
@@ -84,17 +90,28 @@ test('one approved invoice per supplier and number', async () => {
   await assert.rejects(decide(copy, 'approved'), { code: '23505', constraint: 'one_approved_per_number' })
   assert.equal(await statusOf(copy), 'needs_review')
 
+  // Spaces that PostgreSQL's \s misses.
+  for (const space of ['\u00a0', '\u2007', '\u202f', '\ufeff']) {
+    const other = await insertInvoice({ number: `AB${space}-12` })
+    await assert.rejects(decide(other, 'approved'), { constraint: 'one_approved_per_number' },
+      `U+${space.charCodeAt(0).toString(16)}`)
+  }
+
   await decide(copy, 'rejected')
   await decide(await insertInvoice({ number: 'AB-12', supplier: suppliers[1] }), 'approved')
   await decide(await insertInvoice({ number: 'AB12' }), 'approved')
 })
 
 test('one open copy per file, allowed again after a rejection', async () => {
-  const sha256 = randomUUID()
-  const first = await insertInvoice({ sha256 })
-  await assert.rejects(insertInvoice({ sha256 }), { code: '23505', constraint: 'one_open_copy_per_file' })
-  await decide(first, 'rejected')
-  await insertInvoice({ sha256 })
+  for (const status of ['queued', 'processing', 'needs_review', 'approved']) {
+    const sha256 = randomUUID()
+    const first = await insertInvoice({ sha256, number: sha256 })
+    if (status === 'approved') await decide(first, status)
+    else await pool.query('UPDATE invoices SET status = $2 WHERE id = $1', [first, status])
+    await assert.rejects(insertInvoice({ sha256 }), { code: '23505', constraint: 'one_open_copy_per_file' }, status)
+    await decide(first, 'rejected')
+    await insertInvoice({ sha256 })
+  }
 })
 
 test('history is append-only', async () => {

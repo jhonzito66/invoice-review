@@ -38,8 +38,9 @@ CREATE TABLE invoices (
 
   fields jsonb,
   supplier_id int REFERENCES suppliers,
+  -- \s misses the no-break spaces, which would let the same number be approved twice.
   invoice_number_key text GENERATED ALWAYS AS
-    (upper(regexp_replace(fields->>'invoiceNumber', '\s', '', 'g'))) STORED,
+    (upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u2007\u202f\ufeff]', '', 'g'))) STORED,
   version int NOT NULL DEFAULT 1,
 
   decided_by text,
@@ -49,7 +50,7 @@ CREATE TABLE invoices (
   -- Proves that a decision carries a name and a time, not that a human typed them.
   CONSTRAINT decided_by_a_person CHECK (
     (status IN ('approved', 'rejected')) =
-    (decided_by IS NOT NULL AND btrim(decided_by) <> '' AND decided_at IS NOT NULL)),
+    (decided_by IS NOT NULL AND decided_by ~ '\S' AND decided_at IS NOT NULL)),
   -- Without this, NULLs would slip past the unique index below.
   CONSTRAINT approved_is_identifiable CHECK (
     status <> 'approved' OR

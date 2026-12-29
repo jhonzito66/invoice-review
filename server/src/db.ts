@@ -16,7 +16,9 @@ export async function transaction<T>(pool: pg.Pool, work: (client: pg.PoolClient
   try {
     await client.query('BEGIN')
     const result = await work(client)
-    await client.query('COMMIT')
+    // If `work` swallowed a failed query, PostgreSQL answers COMMIT with a rollback, not an error.
+    const { command } = await client.query('COMMIT')
+    if (command !== 'COMMIT') throw new Error('Transaction rolled back: a query in it had failed')
     return result
   } catch (error) {
     // On a lost connection the server rolls back by itself; keep the original error.
