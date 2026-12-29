@@ -46,7 +46,7 @@ export const fieldsSchema = extractionSchema.extend({
 export type Extraction = z.infer<typeof extractionSchema>
 export type Fields = z.infer<typeof fieldsSchema>
 
-// API types. The web app imports these and nothing else from the server.
+// API types. The web app imports these and money.ts, and nothing else from the server.
 
 export type InvoiceStatus = 'queued' | 'processing' | 'needs_review' | 'approved' | 'rejected'
 
@@ -95,7 +95,8 @@ export type InvoiceDetail = {
   fileName: string
   fileType: string
   lastError: string | null
-  extraction: Extraction | null
+  /** What the model read, with the line ids given when it was stored, so an edited line can show its original. */
+  extraction: Fields | null
   extractionMeta: ExtractionMeta | null
   fields: Fields | null
   supplierId: number | null

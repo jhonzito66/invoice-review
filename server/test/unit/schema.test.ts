@@ -50,7 +50,9 @@ test('amounts are plain decimal strings, never numbers', () => {
 })
 
 test('dates must exist and currencies are three capital letters', () => {
-  assert.ok(accepts({ issueDate: '2028-02-29' }))
+  for (const key of ['issueDate', 'dueDate']) {
+    assert.ok(accepts({ [key]: '2028-02-29' }) && !accepts({ [key]: '2026-02-29' }), key)
+  }
   for (const value of ['2026-02-29', '2026-13-01', '03/11/2026', '2026-1-3', '2026-11-03T00:00:00Z', '']) {
     assert.ok(!accepts({ issueDate: value }), value)
   }
@@ -84,6 +86,8 @@ test('edited fields need a unique id on every line', () => {
   assert.ok(acceptsLines([a, b]))
   assert.ok(!acceptsLines([a, a]))
   assert.ok(!acceptsLines([line]))
+  assert.ok(!acceptsLines([{ ...line, id: '1' }]))
+  assert.ok(!acceptsLines(Array.from({ length: 201 }, () => ({ ...line, id: crypto.randomUUID() }))))
   assert.ok(!acceptsLines([{ ...a, status: 'approved' }]))
   assert.ok(!accepts({ lines: [a] }), 'the model must not choose line ids')
 })
