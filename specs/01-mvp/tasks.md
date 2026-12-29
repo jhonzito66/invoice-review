@@ -41,12 +41,14 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** The check table in the spec as pure functions. Inputs: fields, supplier, items, other invoices with the same number, today's date. Output: check, level, field, message.
 - **Done when:** AC7 is met; nothing here reads the clock, the database or the network.
 - **Depends on:** T03
+- **Design note:** Follow the check messages in [design.md](design.md#copy). Each result names its exact field, including the line `id` (`lines.<id>.amount`), so the screen can link to it.
 
 ### T06 - Extractor, live and recorded [P with T05]
 - **Files:** `server/src/extractor.ts`, `server/src/samples.ts`, `server/src/config.ts`, `samples/*/response.json`, `server/test/unit/extractor.test.ts`, `server/test/unit/config.test.ts`
 - **What:** One validation path for both modes; outcome table from the plan; token limit before the paid call. First responses are written by hand and marked `hand-written`.
 - **Done when:** AC3, AC4 and AC5 are tested with a fake client; every row of the outcome table has a test; no test can reach the network.
 - **Depends on:** T03, T04
+- **Design note:** The hand-written `messy-photo` response misreads one amount (its total check fails), so the correction story in [design.md](design.md#signature-moment-the-total-closes) can be shown. `wrong-total` cannot show it: there the document itself is wrong.
 
 ## Phase 2: Backend
 
@@ -55,6 +57,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Endpoints 1 to 7, file detection and limits, `Origin` hook, response headers, error format, log rules. Of a PostgreSQL error, log only `code` and `constraint`: its `detail` holds row values.
 - **Done when:** AC19 is tested; the same file twice gives 409 with the first id; detail includes checks and history.
 - **Depends on:** T02, T05, T06
+- **Design note:** The invoice list returns what each Inbox row shows: status, supplier name, file name, invoice number, currency, total and time received.
 
 ### T08 - Worker: claim, lease, retry [P with T07]
 - **Files:** `server/src/worker.ts`, `server/test/db/worker.test.ts`, `server/test/db/worker-child.ts`
@@ -67,6 +70,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Endpoints 8 to 11 with versioning, one event per change, and the checks snapshot at decision time. Start the worker in `main.ts`. Add log rows for T01 to T08.
 - **Done when:** AC9 (two connections at once), AC15 and the API part of AC14 and AC16 are tested; a sample goes from upload to approved with `curl` alone.
 - **Depends on:** T07, T08
+- **Design note:** History events about lines store the line number and description, because a line can be removed later.
 
 ## Phase 3: Web
 
@@ -75,18 +79,21 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Base styles, mode banner, upload by drop or keyboard, samples, list, polling, and the empty, loading, error and refused-file states.
 - **Done when:** A sample goes from click to "Needs review" without a reload; the screen works with the keyboard only and at 360 px.
 - **Depends on:** T07
+- **Design note:** Build from [design.md](design.md): tokens, components, Inbox. It adds two files: `web/src/fonts/atkinson-hyperlegible-next-latin.woff2` and `web/src/fonts/OFL.txt`. They are committed, not an npm dependency.
 
 ### T11 - Review screen, reading [P with T13]
 - **Files:** `web/src/Review.tsx`, `web/src/DocumentPane.tsx`, `web/src/FieldsForm.tsx` (read-only), `web/src/History.tsx`, `web/src/main.tsx`, `web/src/styles.css`
 - **What:** Document beside fields, failed checks linked to fields, response origin, history, decided state.
 - **Done when:** All six samples display correctly; the PDF shows in Chrome, Firefox and Safari, or the difference is written in the PR; AC18 holds.
 - **Depends on:** T10
+- **Design note:** Build from [design.md](design.md): Review layout, states, copy and screen reader behaviour.
 
 ### T12 - Review screen, correcting and deciding
 - **Files:** `web/src/Review.tsx`, `web/src/FieldsForm.tsx`, `web/src/api.ts`, `web/src/styles.css`
 - **What:** Edit fields and lines, pick supplier, save, "Model read" notes, approve, reject, retry, conflict and unsaved-change handling.
 - **Done when:** The UI part of AC8, AC14 and AC16 holds; manual entry works after a failed extraction; focus moves to the first problem after a refused action.
 - **Depends on:** T09, T11
+- **Design note:** Build from [design.md](design.md): field states, review bar, focus table and decision area. "Your name" is at the top, because saving and retrying need it too, and it is remembered in `localStorage`.
 
 ### T13 - Run everything with Docker [P with T11]
 - **Files:** `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml`
@@ -105,6 +112,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** A separate agent reviews both screens with the `impeccable` skill: hierarchy, all states, wording, keyboard, screen reader names, 200% zoom, 360 px. Findings go on the PR first, then fixes. Add log rows for T09 to T14.
 - **Done when:** AC21 is met: every finding is fixed or answered with a reason; before and after screenshots are on the PR; E2E passes.
 - **Depends on:** T14
+- **Design note:** Review against [design.md](design.md) and complete its [checklist](design.md#checklist-for-the-ui-review-t15).
 
 ## Phase 4: Evaluation
 
