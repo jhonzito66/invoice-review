@@ -1,0 +1,18 @@
+{
+  "supplierName": "Quillmere Coffee Roasters Ltd",
+  "supplierTaxId": "GB000000002",
+  "invoiceNumber": "QC-7731",
+  "issueDate": "2026-10-26",
+  "dueDate": "2026-11-25",
+  "currency": "GBP",
+  "lines": [
+    { "sku": "QC-01", "description": "House blend beans, 1 kg", "quantity": "60", "unitPrice": "14.80", "amount": "888.00" },
+    { "sku": "QC-02", "description": "Decaf beans, 1 kg", "quantity": "20", "unitPrice": "15.00", "amount": "300.00" },
+    { "sku": "QC-10", "description": "Paper filters, pack of 100", "quantity": "25", "unitPrice": "3.20", "amount": "80.00" }
+  ],
+  "subtotal": "1268.00",
+  "discount": null,
+  "shipping": null,
+  "tax": "16.00",
+  "total": "1284.00"
+}

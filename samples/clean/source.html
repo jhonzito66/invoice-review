@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Invoice QC-7731</title>
+<style>
+  @page { size: A4; margin: 0 }
+  body { margin: 0; padding: 20mm 22mm; box-sizing: border-box; height: 296mm; position: relative;
+    font: 10.5pt/1.5 Baskerville, "Libre Baskerville", serif; color: #33241b }
+  header { text-align: center; border-bottom: 3px double #6b3f24; padding-bottom: 7mm }
+  .name { font-size: 27pt; line-height: 1.1; color: #6b3f24 }
+  .where { font-style: italic; margin-top: 2mm }
+  h1 { font-size: 17pt; font-weight: normal; font-style: italic; margin: 10mm 0 6mm; color: #6b3f24 }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 11mm }
+  dl { display: grid; grid-template-columns: 32mm 1fr; margin: 0 }
+  dt { font-style: italic } dd { margin: 0 }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums }
+  th { font-weight: normal; font-style: italic; text-align: left; border-bottom: 1px solid #6b3f24; padding: 2mm 0 }
+  td { padding: 3mm 0; border-bottom: 1px solid #e2d5c9 }
+  .n { text-align: right }
+  .sums { width: 78mm; margin: 6mm 0 0 auto }
+  .sums td { border: 0; padding: 1.3mm 0 }
+  .sums tr:last-child td { border-top: 3px double #6b3f24; font-size: 14pt; padding-top: 3mm }
+  footer { position: absolute; bottom: 18mm; left: 22mm; right: 22mm; text-align: center; font-size: 9.5pt; font-style: italic }
+</style>
+<header>
+  <div class="name">Quillmere Coffee Roasters Ltd</div>
+  <div class="where">The Old Kiln, 7 Specimen Row, Quillmere &nbsp;·&nbsp; orders@quillmere.example</div>
+</header>
+<h1>Invoice</h1>
+<div class="meta">
+  <div>Marrowby Studio<br>4 Sample Street<br>Inkwell Harbor</div>
+  <dl>
+    <dt>Invoice number</dt><dd>QC-7731</dd>
+    <dt>Invoice date</dt><dd>26 October 2026</dd>
+    <dt>Payment due</dt><dd>25 November 2026</dd>
+    <dt>VAT number</dt><dd>GB000000002</dd>
+  </dl>
+</div>
+<table>
+  <tr><th>Code<th>Description<th class="n">Quantity<th class="n">Unit price<th class="n">Amount
+  <tr><td>QC-01<td>House blend beans, 1 kg<td class="n">60<td class="n">14.80<td class="n">888.00
+  <tr><td>QC-02<td>Decaf beans, 1 kg<td class="n">20<td class="n">15.00<td class="n">300.00
+  <tr><td>QC-10<td>Paper filters, pack of 100<td class="n">25<td class="n">3.20<td class="n">80.00
+</table>
+<table class="sums">
+  <tr><td>Subtotal<td class="n">1,268.00
+  <tr><td>VAT, 20% on filters only<td class="n">16.00
+  <tr><td>Total GBP<td class="n">1,284.00
+</table>
+<footer>Beans are zero-rated for VAT. Please pay within 30 days and quote the invoice number.<br>
+Payment details: quillmere.example/pay</footer>
+</html>

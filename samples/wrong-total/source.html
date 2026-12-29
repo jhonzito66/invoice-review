@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Invoice FB-3390</title>
+<style>
+  @page { size: A4; margin: 0 }
+  body { margin: 0; height: 296mm; display: grid; grid-template-columns: 58mm 1fr; font: 9.5pt/1.5 Futura, "Century Gothic", sans-serif; color: #1c1c1c }
+  aside { background: #d9541e; color: #fff; padding: 18mm 8mm 16mm 10mm; display: flex; flex-direction: column }
+  .name { font-size: 21pt; line-height: 1.1; font-weight: 500 }
+  aside dl { margin: 22mm 0 auto } aside dt { font-size: 8pt; margin-top: 6mm } aside dd { margin: 0; font-size: 12pt }
+  main { padding: 18mm 16mm 16mm 12mm }
+  h1 { font-size: 34pt; line-height: 1; font-weight: 500; margin: 0 0 20mm }
+  .to { margin-bottom: 16mm }
+  table { width: 100%; border-collapse: collapse }
+  th { text-align: left; font-size: 8pt; font-weight: 500; padding-bottom: 2mm; border-bottom: 2px solid #d9541e }
+  td { padding: 3.2mm 0; border-bottom: 1px solid #ddd; vertical-align: top }
+  small { color: #666; font-size: 8pt; display: block }
+  .n { text-align: right; padding-left: 4mm; white-space: nowrap }
+  .sums { margin-top: 8mm; width: 72mm; margin-left: auto }
+  .sums td { border: 0; padding: 1.2mm 0 }
+  .sums tr:last-child td { background: #1c1c1c; color: #fff; font-size: 13pt; padding: 3mm }
+</style>
+<aside>
+  <div class="name">Falkenbruck Packaging</div>
+  <dl>
+    <dt>Invoice number<dd>FB-3390
+    <dt>Issued<dd>19 October 2026
+    <dt>Due<dd>18 November 2026
+    <dt>VAT ID<dd>DE000000003
+  </dl>
+  <div>Export desk<br>Musterweg 9<br>Falkenbruck<br>export@falkenbruck.example</div>
+</aside>
+<main>
+  <h1>Invoice</h1>
+  <div class="to"><small>Billed to</small>Marrowby Studio<br>4 Sample Street, Inkwell Harbor</div>
+  <table>
+    <tr><th>Item<th class="n">Qty<th class="n">Each<th class="n">Amount
+    <tr><td>Cardboard box 30 x 20 x 15 cm<small>FB-1001</small><td class="n">200<td class="n">0.85<td class="n">170.00
+    <tr><td>Cardboard box 60 x 40 x 40 cm<small>FB-1002</small><td class="n">120<td class="n">2.10<td class="n">252.00
+    <tr><td>Packing tape, brown, 66 m<small>FB-2001</small><td class="n">36<td class="n">2.40<td class="n">86.40
+    <tr><td>Bubble wrap roll, 50 m<small>FB-3001</small><td class="n">4<td class="n">17.00<td class="n">68.00
+  </table>
+  <!-- The error is deliberate: the amounts add up to 739.47. -->
+  <table class="sums">
+    <tr><td>Subtotal<td class="n">576.40
+    <tr><td>Shipping<td class="n">45.00
+    <tr><td>VAT 19%<td class="n">118.07
+    <tr><td>Total EUR<td class="n">793.47
+  </table>
+</main>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Invoice PB-20481, simulated photo</title>
+<style>
+  body { margin: 0; width: 1500px; height: 2000px; overflow: hidden; position: relative; perspective: 3600px }
+  svg, .light, .noise { position: absolute; inset: 0; width: 100%; height: 100% }
+  .paper { position: absolute; left: 128px; top: 122px; width: 1240px; height: 1640px;
+    transform: rotateX(9deg) rotateY(-5deg) rotateZ(-2.4deg);
+    filter: drop-shadow(3px 5px 5px #0009) drop-shadow(20px 32px 34px #0009); font: 27px/1.6 Georgia, "Gelasio", serif; color: #34322f }
+  .sheet { position: absolute; inset: 0; background: #f6f1e6; filter: url(#warp) blur(.8px) }
+  .ink { padding: 90px 92px }
+  .waves { mix-blend-mode: multiply }
+  .folds { position: absolute; inset: 0; background:
+    linear-gradient(178.8deg, transparent 27%, #3a2c1a24 32.6%, #ffffff80 32.9%, transparent 37%),
+    linear-gradient(180.7deg, transparent 63%, #3a2c1a2e 70.2%, #ffffff70 70.5%, transparent 75%) }
+  .light { background:
+    linear-gradient(112deg, transparent 52%, #1a100859 78%, #1a10088c),
+    radial-gradient(circle at 22% 12%, #fff3d038, transparent 45%) }
+  .noise { mix-blend-mode: overlay; opacity: .22 }
+  .row { display: flex; justify-content: space-between }
+  h1 { font-size: 62px; line-height: 1; font-weight: normal; margin: 0 }
+  table { width: 100%; border-collapse: collapse }
+  th { text-align: left; font-weight: normal; font-style: italic }
+  th, .lines td { padding: 14px 6px; border-bottom: 2px solid #8b857a }
+  .n { text-align: right }
+  .sums { width: 480px; margin: 34px 0 0 auto }
+  .sums td { padding: 7px 6px }
+  .sums tr:last-child td { border-top: 4px solid #34322f; font-size: 34px; font-weight: bold }
+</style>
+<svg>
+  <filter id="wood"><feTurbulence type="fractalNoise" baseFrequency=".06 .002" numOctaves="5" seed="8"/>
+    <feColorMatrix values=".3 0 0 0 .2  .23 0 0 0 .12  .17 0 0 0 .07  0 0 0 0 1"/><feGaussianBlur stdDeviation="1.4"/></filter>
+  <filter id="warp" x="-.05" y="-.05" width="1.1" height="1.1"><feTurbulence type="fractalNoise" baseFrequency=".0018" numOctaves="1" seed="5"/>
+    <feDisplacementMap in="SourceGraphic" scale="44" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="waves" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".0016 .0034" numOctaves="2" seed="21"/>
+    <feDiffuseLighting surfaceScale="90" lighting-color="#fffaf0"><feDistantLight azimuth="225" elevation="64"/></feDiffuseLighting>
+    <feGaussianBlur stdDeviation="16"/></filter>
+  <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="3"/><feColorMatrix type="saturate" values="0"/></filter>
+  <rect width="100%" height="100%" filter="url(#wood)"/>
+</svg>
+<div class="paper"><div class="sheet">
+  <div class="ink">
+    <div class="row">
+      <div><b>Pebblewick Office Supplies</b><br>12 Example Lane<br>Inkwell Harbor<br>billing@pebblewick.example</div>
+      <h1>Invoice</h1>
+    </div>
+    <div class="row" style="margin: 66px 0 74px">
+      <div>Bill to<br><b>Marrowby Studio</b><br>4 Sample Street</div>
+      <div>No. PB-20481<br>Tax ID 00-0000001<br>Issued 3 November 2026<br>Due 3 December 2026</div>
+    </div>
+    <table class="lines">
+      <tr><th colspan="2">Item<th class="n">Qty<th class="n">Price<th class="n">Amount
+      <tr><td>PW-100<td>A4 copy paper, 500 sheets<td class="n">10<td class="n">4.20<td class="n">42.00
+      <tr><td>PW-210<td>Black gel pen, box of 12<td class="n">5<td class="n">8.90<td class="n">44.50
+      <tr><td>PW-305<td>Desk lamp, adjustable<td class="n">2<td class="n">31.00<td class="n">62.00
+    </table>
+    <table class="sums">
+      <tr><td>Subtotal<td class="n">148.50
+      <tr><td>Shipping<td class="n">9.50
+      <tr><td>Tax<td class="n">12.64
+      <tr><td>Total USD<td class="n">170.64
+    </table>
+    <p style="margin-top: 120px">Thank you. Payment within 30 days.</p>
+  </div>
+  <svg class="waves"><rect width="100%" height="100%" filter="url(#waves)"/></svg>
+  <div class="folds"></div>
+</div></div>
+<div class="light"></div>
+<svg class="noise"><rect width="100%" height="100%" filter="url(#noise)"/></svg>
+</html>
