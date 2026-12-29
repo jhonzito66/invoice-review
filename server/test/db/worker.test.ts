@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { after, beforeEach, mock, test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import pg from 'pg'
 import { checkInvoice } from '../../src/checks.ts'
 import { createPool } from '../../src/db.ts'
 import { type Extract, type Failure, type Outcome, recordedExtractor, validate } from '../../src/extractor.ts'
@@ -172,7 +173,7 @@ test('a worker that lost its claim writes nothing, before or after the new one f
     assert.deepEqual({ ...await invoice(id), wait: 0 }, { ...finished, wait: 0 }, 'after the new one finished')
     assert.deepEqual((await events(id)).map((event) => event.type), ['extracted'])
   }
-  assert.equal(logged().filter((line) => line.startsWith('Result discarded')).length, 6)
+  assert.equal(logged().filter((line) => line.startsWith('Nothing saved: the claim had already ended')).length, 6)
 })
 
 test('no transaction or lock stays open during the extraction', { timeout: 5000 }, async () => {
@@ -240,17 +241,33 @@ test('a failure that would repeat goes to a person at once', async () => {
   const id = await addInvoice(Buffer.from('not a sample'))
   await processNext(pool, recordedExtractor(samples))
   const row = await invoice(id)
-  assert.deepEqual([row.status, row.attempts, row.last_error], ['needs_review', 1, 'no_stored_response'])
+  assert.deepEqual([row.status, row.attempts, row.last_error, row.version], ['needs_review', 1, 'no_stored_response', 2])
 })
 
-test('an answer that PostgreSQL refuses and an extractor that throws end with a person, and leak nothing', async () => {
+test('a success after a retry clears the error', async () => {
+  const id = await addInvoice()
+  await processNext(pool, async () => rateLimited)
+  await skipWait(id)
+  await processNext(pool, async () => read)
+  const row = await invoice(id)
+  assert.deepEqual([row.status, row.attempts, row.last_error, row.version], ['needs_review', 2, null, 2])
+})
+
+test('the invoice that has waited longest is read first', async () => {
+  const [newer, older] = [await addInvoice(), await addInvoice()]
+  await pool.query(`UPDATE invoices SET available_at = now() - interval '1 hour' WHERE id = $1`, [older])
+  await processNext(pool, async () => read)
+  assert.deepEqual([(await invoice(newer)).status, (await invoice(older)).status], ['queued', 'needs_review'])
+})
+
+test('an answer that PostgreSQL refuses and an extractor that throws end with a person, and leak nothing', { timeout: 10_000 }, async (t) => {
   const usage = { inputTokens: 7, outputTokens: 8 }
   const refused: Outcome = { ...read, meta: { ...read.meta, usage }, extraction: { ...read.extraction, supplierName: 'SECRET\0' } }
   const extractors: Extract[] = [async () => refused, () => Promise.reject(new Error('SECRET'))]
   for (const extract of extractors) {
     const id = await addInvoice()
     for (let attempt = 0; attempt < 3; attempt++) {
-      await processNext(pool, extract)
+      await processNext(pool, extract, t.signal)
       await skipWait(id)
     }
     const row = await invoice(id)
@@ -259,6 +276,69 @@ test('an answer that PostgreSQL refuses and an extractor that throws end with a 
   }
   assert.ok(logged().some((line) => line.endsWith('22P05')), 'the database error code is logged')
   assert.equal(logged().filter((line) => line.includes(JSON.stringify(usage))).length, 3, 'so is what each lost answer cost')
+})
+
+/** Replaces COMMIT, the first time or every time. `query` runs others on the same connection. */
+function onCommit(t: TestContext, replacement: (query: (sql: string) => Promise<unknown>) => Promise<unknown>, times = 1) {
+  const prototype: any = pg.Client.prototype
+  const { query } = prototype
+  return t.mock.method(prototype, 'query', function (this: pg.Client, ...args: any[]) {
+    if (args[0] !== 'COMMIT' || times-- <= 0) return query.apply(this, args)
+    return replacement((sql) => query.call(this, sql))
+  })
+}
+const refuse = (code: string) => () => Promise.reject(Object.assign(new Error('SECRET'), { code, severity: 'ERROR' }))
+const cut = 'SELECT pg_terminate_backend(pg_backend_pid())'
+
+test('a database problem while saving keeps the paid answer', { timeout: 20_000 }, async (t) => {
+  const problems = {
+    'connection cut before the commit': (query) => query(cut),
+    'connection cut after the commit': (query) => query('COMMIT').then(() => query(cut)),
+    deadlock: refuse('40P01'),
+    'lock timeout': refuse('55P03'),
+  } satisfies Record<string, Parameters<typeof onCommit>[1]>
+  for (const [name, problem] of Object.entries(problems)) {
+    const id = await addInvoice()
+    const mocked = onCommit(t, problem)
+    await processNext(pool, async () => read, t.signal)
+    mocked.mock.restore()
+    const row = await invoice(id)
+    assert.deepEqual([row.status, row.attempts, row.last_error, row.fields?.total], ['needs_review', 1, null, read.extraction.total], name)
+    assert.deepEqual((await events(id)).map((event) => event.type), ['extracted'], name)
+  }
+})
+
+test('an answer is given up only when PostgreSQL refuses the data', { timeout: 10_000 }, async (t) => {
+  for (const code of ['22021', '23514', '54000']) {
+    const id = await addInvoice()
+    const mocked = onCommit(t, refuse(code))
+    await processNext(pool, async () => read, t.signal)
+    mocked.mock.restore()
+    const row = await invoice(id)
+    assert.deepEqual([row.status, row.last_error, row.fields], ['queued', 'unexpected', null], code)
+  }
+})
+
+test('saving is tried for 5 minutes, or until the worker is stopped', { timeout: 10_000 }, async (t) => {
+  const id = await addInvoice()
+  const mocked = onCommit(t, refuse('40P01'), Infinity)
+  const tries = () => logged().filter((line) => line.startsWith('Could not save')).length
+  t.mock.timers.enable({ apis: ['Date'], now: 0 })
+  const run = assert.rejects(processNext(pool, async () => read, t.signal), { code: '40P01' })
+  await until(tries)
+  t.mock.timers.setTime(299_000)
+  await until(() => tries() === 2)
+  t.mock.timers.setTime(300_000)
+  await run
+  assert.equal(tries(), 3)
+
+  await skipWait(id)
+  const worker = startWorker(pool, async () => read, 5)
+  await until(() => tries() === 4)
+  await worker.stop()
+  assert.ok(tries() <= 5)
+  mocked.mock.restore()
+  assert.deepEqual([(await invoice(id)).status, (await events(id)).length], ['processing', 0])
 })
 
 test('a failure that would repeat is not read again because its first save failed', async (t) => {
@@ -298,8 +378,15 @@ test('a worker survives a lost database, waits between tries, and continues', { 
   const own = new URL(url)
   own.username = own.password = 'worker_test'
   const workerPool = createPool(own.href)
+  const lose = async () => {
+    await pool.query('ALTER ROLE worker_test NOLOGIN')
+    await pool.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'worker_test'`)
+  }
+  const restore = () => pool.query('ALTER ROLE worker_test LOGIN')
+  const count = (start: string) => logged().filter((line) => line.startsWith(start)).length
+  const finished = (id: string) => until(async () => (await invoice(id)).status === 'needs_review')
   const pollMs = 50
-  const id = await addInvoice()
+  const first = await addInvoice()
   const { extract, started, finish } = paused()
   const worker = startWorker(workerPool, extract, pollMs)
   t.after(async () => {
@@ -307,19 +394,23 @@ test('a worker survives a lost database, waits between tries, and continues', { 
     await workerPool.end()
     await pool.query('DROP ROLE worker_test')
   })
-  await started
-  await pool.query('ALTER ROLE worker_test NOLOGIN')
-  await pool.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'worker_test'`)
-  finish(read)
-  const failures = () => logged().filter((line) => line.startsWith('Worker error')).length
-  await until(failures)
-  const start = performance.now()
-  await until(() => failures() >= 5)
-  assert.ok(performance.now() - start >= 4 * pollMs * 0.9, 'it waits between tries')
-  assert.equal((await invoice(id)).status, 'processing')
 
-  await pool.query('ALTER ROLE worker_test LOGIN')
-  await skipWait(id)
-  await until(async () => (await invoice(id)).status === 'needs_review')
-  assert.deepEqual((await events(id)).map((event) => event.type), ['extracted'])
+  // While it has an answer to save.
+  await started
+  await lose()
+  finish(read)
+  await until(() => count('Could not save') >= 2)
+  assert.equal((await invoice(first)).status, 'processing')
+  await restore()
+  await finished(first)
+  assert.equal((await invoice(first)).attempts, 1)
+
+  // While it looks for work.
+  await lose()
+  await until(() => count('Worker error'))
+  const start = performance.now()
+  await until(() => count('Worker error') >= 5)
+  assert.ok(performance.now() - start >= 4 * pollMs * 0.9, 'it waits between tries')
+  await restore()
+  await finished(await addInvoice())
 })

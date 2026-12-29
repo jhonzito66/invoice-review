@@ -15,16 +15,19 @@ type Interrupted = { ok: false; error: 'interrupted'; retry: false }
 type Result = Outcome | Interrupted
 
 const unexpected: Failure = { ok: false, error: 'unexpected', retry: true }
-/** The worker died in every attempt. Another one could be another paid call. */
+/** In every attempt the worker died or could not save. Another one could be another paid call. */
 const interrupted: Interrupted = { ok: false, error: 'interrupted', retry: false }
 
-/** Reads queued invoices one at a time. `stop` takes no new work and resolves when the running extraction is saved. */
+/**
+ * Reads queued invoices one at a time. `stop` resolves when the running extraction is saved, or could not be saved.
+ * A claim that is already running when it is called still starts its extraction.
+ */
 export function startWorker(pool: pg.Pool, extract: Extract, pollMs = 1000): { stop: () => Promise<void> } {
   const stopping = new AbortController()
   const { signal } = stopping
   const run = async () => {
     while (!signal.aborted) {
-      const worked = await processNext(pool, extract).catch((error) => logError('Worker error, trying again:', error))
+      const worked = await processNext(pool, extract, signal).catch((error) => logError('Worker error, trying again:', error))
       if (!worked) await sleep(pollMs, undefined, { signal }).catch(() => undefined) // Rejects only when stopped.
     }
   }
@@ -38,21 +41,39 @@ export function startWorker(pool: pg.Pool, extract: Extract, pollMs = 1000): { s
 }
 
 /** Claims and finishes one invoice. False if none is waiting. Exported for the tests. */
-export async function processNext(pool: pg.Pool, extract: Extract): Promise<boolean> {
+export async function processNext(pool: pg.Pool, extract: Extract, signal?: AbortSignal): Promise<boolean> {
   const job = await claim(pool)
   if (!job) return false
   const result = job.attempts > maxAttempts ? interrupted : await read(job, extract)
   if (!result.ok) logFailure(job, result)
   try {
-    await save(pool, job, result)
+    await keepSaving(pool, job, result, signal)
   } catch (error) {
-    // Either the connection was lost or PostgreSQL refuses the answer, which would fail on every save.
-    // If the first save did commit, the claim is gone and this one changes nothing.
-    logError(`Could not save, invoice ${job.id}:`, error)
-    if (result.ok) logFailure(job, { ...unexpected, ...(result.meta.usage && { usage: result.meta.usage }) })
-    await save(pool, job, result.ok ? unexpected : result)
+    if (!result.ok || !isRefused(error)) throw error
+    logFailure(job, { ...unexpected, ...(result.meta.usage && { usage: result.meta.usage }) })
+    await keepSaving(pool, job, unexpected, signal)
   }
   return true
+}
+
+/** PostgreSQL refuses the data itself (SQLSTATE classes 22, 23 and 54), so saving it again would fail again. */
+const isRefused = (error: any) => /^(22|23|54)...$/.test(error?.code)
+
+/**
+ * The answer may be paid for, so a database problem must not lose it: tries every second for 5 minutes, or until stopped.
+ * Repeating is safe: if a save did commit, the claim is gone and the next one changes nothing.
+ */
+async function keepSaving(pool: pg.Pool, job: Job, result: Result, signal?: AbortSignal): Promise<void> {
+  const deadline = Date.now() + 5 * 60_000
+  while (true) {
+    try {
+      return await save(pool, job, result)
+    } catch (error) {
+      logError(`Could not save, invoice ${job.id}:`, error)
+      if (isRefused(error) || signal?.aborted || Date.now() >= deadline) throw error
+      await sleep(1000, undefined, { signal }).catch(() => undefined) // Rejects only when stopped.
+    }
+  }
 }
 
 const read = (job: Job, extract: Extract): Promise<Outcome> =>
@@ -108,7 +129,7 @@ async function save(pool: pg.Pool, job: Job, result: Result): Promise<void> {
     if (rowCount) await addEvent(client, job, 'system', 'worker', 'extraction_failed', { error: result.error })
     return rowCount
   })
-  if (!saved) console.error(`Result discarded, invoice ${job.id}: the claim was lost`)
+  if (!saved) console.error(`Nothing saved: the claim had already ended, invoice ${job.id}`)
 }
 
 const addEvent = (client: pg.PoolClient, job: Job, actorType: string, actor: string, type: string, detail: object) =>
