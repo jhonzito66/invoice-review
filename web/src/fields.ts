@@ -1,4 +1,4 @@
-import type { CheckResult, Fields, InvoiceDetail } from '../../server/src/schema.ts'
+import type { CheckResult, Fields, InvoiceDetail, SaveRequest } from '../../server/src/schema.ts'
 
 // Every value on the form has a path, the same one the checks and the history use: "total" or "lines.<id>.amount".
 // It is also the id of its element on the page.
@@ -55,4 +55,41 @@ export function problemsOf(checks: CheckResult[], values: Values) {
   const rank = ({ level, field }: CheckResult) =>
     (level === 'blocking' ? 0 : paths.length) + (field === 'lines' ? paths.indexOf('subtotal') - 0.5 : paths.indexOf(field!))
   return checks.filter(({ passed }) => !passed).sort((a, b) => rank(a) - rank(b))
+}
+
+// Corrections. A line that is not saved yet has a temporary id, so that its fields have paths too.
+
+const isNew = ({ id }: { id: string }) => id.startsWith('new-')
+let added = 0
+export const emptyLine = () => ({ id: `new-${++added}`, sku: null, description: null, quantity: null, unitPrice: null, amount: null })
+
+/** The server gives a new line its id. */
+export const toSend = ({ supplierId, fields }: Values): Pick<SaveRequest, 'supplierId' | 'fields'> => ({
+  supplierId, fields: { ...fields, lines: fields.lines.map((line) => (isNew(line) ? { ...line, id: undefined } : line)) },
+})
+
+export function withValue(values: Values, path: string, value: string | null): Values {
+  if (path === 'supplierId') return { ...values, supplierId: value === null ? null : Number(value) }
+  const [name, id, column] = path.split('.')
+  if (name !== 'lines') return { ...values, fields: { ...values.fields, [name!]: value } }
+  const lines = values.fields.lines.map((line) => (line.id === id ? { ...line, [column!]: value } : line))
+  return withLines(values, lines)
+}
+export const withLines = (values: Values, lines: Fields['lines']): Values => ({ ...values, fields: { ...values.fields, lines } })
+
+/** As the history will count them: one for each changed value, and one for each line added or removed. */
+export function countChanges(before: Values, after: Values) {
+  const missing = (from: Values, other: Values) =>
+    from.fields.lines.filter(({ id }) => !other.fields.lines.some((line) => line.id === id)).length
+  const changed = pathsOf(after).filter((path) => {
+    const old = valueAt(before, path)
+    return old !== undefined && old !== valueAt(after, path)
+  })
+  return changed.length + missing(before, after) + missing(after, before)
+}
+
+/** The server has these values, whoever sent them. New lines have another id there, but the same position. */
+export function isStored(values: Values, stored: Values) {
+  const lines = values.fields.lines.map((line, index) => (isNew(line) ? { ...line, id: stored.fields.lines[index]?.id ?? line.id } : line))
+  return countChanges(stored, withLines(values, lines)) === 0
 }

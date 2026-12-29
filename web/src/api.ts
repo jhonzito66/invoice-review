@@ -31,6 +31,7 @@ const pollEvery = 2_000
 /**
  * Loads `path`, and again every two seconds while `isRunning` says so or the server failed (no answer, or 5xx).
  * One request at a time. A hidden tab stops polling. It loads again when the tab is shown or the window gets focus. After an error, `data` keeps its last value.
+ * `replace` shows an answer that came another way, such as from a save. A request on its way may be older, so it is dropped.
  * `busy` is true from `reload` to its answer. `error` is a new object only for the first failure and after a `reload`,
  * so an effect on it can announce those and stay silent for the other polls.
  */
@@ -39,6 +40,7 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
   const latestIsRunning = useRef(isRunning)
   useEffect(() => { latestIsRunning.current = isRunning })
   const load = useRef(() => {})
+  const show = useRef((_data: T) => {})
 
   useEffect(() => {
     let timer: number | undefined
@@ -54,19 +56,25 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
       // An answer on its way may be older than the change that caused this call.
       stop()
       const own = current = new AbortController()
-      let again = true
       try {
         const data = await request<T>(path, { signal: AbortSignal.any([own.signal, AbortSignal.timeout(20_000)]) })
         if (own.signal.aborted) return
-        setState({ data, error: null, busy: false })
-        again = latestIsRunning.current(data)
+        take(data)
       } catch (error) {
         if (own.signal.aborted) return
         const failure = error as RequestError
         const repeated = !asked
-        again = failure.status === 0 || failure.status >= 500 // A 404 would stay a 404.
         setState((old) => ({ ...old, busy: false, error: repeated && old.error?.message === failure.message ? old.error : failure }))
+        done(failure.status === 0 || failure.status >= 500) // A 404 would stay a 404.
       }
+    }
+
+    function take(data: T) {
+      setState({ data, error: null, busy: false })
+      done(latestIsRunning.current(data))
+    }
+
+    function done(again: boolean) {
       asked = false
       current = undefined
       if (again && !document.hidden) timer = window.setTimeout(() => void run(), pollEvery)
@@ -83,6 +91,10 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
       setState((old) => ({ ...old, busy: true }))
       void run()
     }
+    show.current = (data) => {
+      stop()
+      take(data)
+    }
     void run()
     document.addEventListener('visibilitychange', onReturn)
     window.addEventListener('focus', onReturn)
@@ -93,5 +105,5 @@ export function usePolled<T>(path: string, isRunning: (data: T) => boolean) {
     }
   }, [path])
 
-  return { ...state, reload: useCallback(() => load.current(), []) }
+  return { ...state, reload: useCallback(() => load.current(), []), replace: useCallback((data: T) => show.current(data), []) }
 }
