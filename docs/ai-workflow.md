@@ -12,8 +12,9 @@ happened. Every log entry links to its evidence.
 3. **Separate review.** A different agent reviews the change. Its findings go on the PR as comments marked as written by an agent.
 4. **UI review.** Changed screens get their own review.
 5. **Verification.** Typecheck, lint and tests run locally and in CI. The PR states what was not verified.
-6. **Merge.** The orchestrating agent may merge a reviewed PR with passing checks. The owner reviews each phase before the next
-   one starts.
+6. **Merge.** The orchestrating agent may merge a reviewed PR with passing checks. It stopped after
+   the first phases so that the owner could look at the result. The owner then asked it to continue to the end, with the same
+   reviews. Only the owner makes the repository public.
 
 Commits written by an agent carry a `Co-Authored-By` line.
 
@@ -31,3 +32,33 @@ If a review found nothing, the row says so.
 | T06 | [PR 7](https://github.com/jhonzito66/invoice-review/pull/7) | A long invoice could time out, and possibly be billed, three times | Longer limit, and no retry when it cannot help | Any real API call |
 | T07 | [PR 10](https://github.com/jhonzito66/invoice-review/pull/10) | A hostile website could read every invoice; four smaller ones | All fixed | Firefox and Safari; the attack in a browser after the fix |
 | T08 | [PR 9](https://github.com/jhonzito66/invoice-review/pull/9) | A short database problem threw away a good, paid answer; four smaller ones | The answer is kept and saved again for up to 5 minutes. One went to T13, the rest are fixed | The real API; the random crash runs after the fix |
+| T09 | [PR 11](https://github.com/jhonzito66/invoice-review/pull/11) | A reason written for one problem could approve another that appeared later; five more | Four fixed, two passed to T12 and T13 | A real read by the API |
+| T10 | [PR 12](https://github.com/jhonzito66/invoice-review/pull/12) | A missing page was requested again forever; leaving during an upload dropped files without a word. The UI review asked for a sentence that says what the product does | Fixed | Safari, Firefox, a real phone, screen readers |
+| T16 | [PR 13](https://github.com/jhonzito66/invoice-review/pull/13) | Two runs could merge into a score that no run reached; a failed write could destroy answers that were already paid for | Fixed | Any real API call and its cost |
+| T13 | [PR 14](https://github.com/jhonzito66/invoice-review/pull/14) | The start command failed on Docker Engine older than 25 | Fixed | Windows and Docker Desktop |
+| T11, T12 | [PR 15](https://github.com/jhonzito66/invoice-review/pull/15) | After somebody else's change, a person could approve values they had never seen. A second review found two more ways | Fixed | Firefox, Safari, a real phone, screen readers |
+| T18 | [PR 16](https://github.com/jhonzito66/invoice-review/pull/16) | Ten claims were wrong or incomplete | Fixed | How GitHub renders the diagrams |
+
+## Findings that changed the code
+
+- **Approving what nobody read.** If somebody else changed an invoice, returning to the browser window replaced the values, and
+  "Approve" then accepted them. The first review of the Review screen found it. A second review, of the fixes only, found two more ways to
+  the same mistake: after a new read, and with a warning about a different copy ([PR 15](https://github.com/jhonzito66/invoice-review/pull/15)).
+- **A hostile website could read every invoice.** The server runs on the person's own computer without a login. The review found the
+  attack before there was a screen ([PR 10](https://github.com/jhonzito66/invoice-review/pull/10)).
+- **A supplier's name with another supplier's tax ID passed every check** ([PR 6](https://github.com/jhonzito66/invoice-review/pull/6)).
+
+## What the agents got wrong
+
+- **A known gap was accepted too early.** [PR 11](https://github.com/jhonzito66/invoice-review/pull/11) listed as a "known limit" that a new copy of an invoice could hide behind a
+  warning about an older copy. The later review showed that this broke the main rule of the product, and it was fixed in
+  [PR 15](https://github.com/jhonzito66/invoice-review/pull/15).
+- **A test command that passed with no tests.** The first fix for it did not work either ([PR 1](https://github.com/jhonzito66/invoice-review/pull/1)).
+- **The architecture page described things that the code does not do**, such as recovery by a second worker that nobody starts
+  ([PR 16](https://github.com/jhonzito66/invoice-review/pull/16)).
+
+## What the owner decided
+
+The [open questions](../specs/01-mvp/spec.md#open-questions) list the answers. The owner asked for an
+excellent interface based on the study of existing ones, saw preview images, and approved the direction of the [design guide](../specs/01-mvp/design.md) ([PR 3](https://github.com/jhonzito66/invoice-review/pull/3)). The paid run with the real model and publishing the
+repository wait for the owner.
