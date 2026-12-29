@@ -1,0 +1,54 @@
+import multipart from '@fastify/multipart'
+import fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify'
+import pg from 'pg'
+import { invoiceRoutes } from './invoices.ts'
+import type { Sample } from './samples.ts'
+import type { Meta } from './schema.ts'
+import { HttpError, maxFileSize } from './upload.ts'
+
+export type Deps = { pool: pg.Pool; samples: Map<string, Sample>; mode: Meta['mode'] }
+
+/** What may be logged of an unexpected error. Its message, and "detail" from PostgreSQL, can hold values of an invoice. */
+function loggable(error: Error & { code?: string }) {
+  if (error instanceof pg.DatabaseError) return { code: error.code, constraint: error.constraint }
+  const at = error.stack?.split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 5)
+  return { name: error.name, code: error.code, at }
+}
+
+function sendError(error: Error & { statusCode?: number; code?: string }, request: FastifyRequest, reply: FastifyReply) {
+  if (error instanceof HttpError) {
+    const { statusCode, code, message, details } = error
+    return reply.code(statusCode).send({ error: { code, message, details } })
+  }
+  // Fastify's own errors, such as a body that is not JSON.
+  if (error.statusCode && error.statusCode < 500) {
+    return reply.code(error.statusCode).send({ error: { code: 'bad_request', message: error.message } })
+  }
+  request.log.error({ error: loggable(error) }, 'Request failed')
+  return reply.code(500).send({ error: { code: 'internal', message: 'Something went wrong on the server. Try again.' } })
+}
+
+export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = false) {
+  // frameworkErrors: errors before routing, such as a malformed URL. requestTimeout: a client that stops sending is cut off.
+  const app = fastify({ logger, frameworkErrors: (...args) => void sendError(...args), requestTimeout: 60_000 })
+  app.setErrorHandler(sendError)
+  app.setNotFoundHandler(() => {
+    throw new HttpError(404, 'not_found', 'This address does not exist.')
+  })
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.headers({
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+    })
+    // Browsers send Origin with every cross-site POST. Without one it is not a browser, for example curl.
+    const { origin, host } = request.headers
+    if (!['GET', 'HEAD'].includes(request.method) && origin !== undefined && origin.replace(/^https?:\/\//, '') !== host) {
+      throw new HttpError(403, 'cross_site', 'Requests from other websites are refused.')
+    }
+  })
+
+  app.register(multipart, { limits: { files: 1, parts: 1, fileSize: maxFileSize } })
+  invoiceRoutes(app, deps)
+  return app
+}
