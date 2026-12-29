@@ -174,7 +174,8 @@ Every key is required and nullable, so the model can say "not there" instead of 
 
 All strings have a maximum length. Discount is a positive number that is subtracted. `expected.json` uses the same shape.
 
-`response.json` stores `{ origin: "recorded" | "hand-written", model, date, stopReason, text, usage }`. `text` is the raw model
+`response.json` stores `{ origin: "recorded" | "hand-written", model, date, stopReason, text, usage, run? }`. `run` is the
+result file of the live run that a recorded answer comes from. `text` is the raw model
 output, so replay goes through the same stop-reason check, JSON parse and Zod parse as a live answer.
 
 **Live call**
@@ -258,11 +259,23 @@ Built from HTML with Playwright, committed once, invented names only. Photos are
 ## Evaluation
 
 `server/src/eval.ts` compares each sample's answer with `expected.json`, field by field, and prints matched/total per sample and
-per field, plus whether the expected checks failed. Decimals are compared by value and other fields exactly. Missing and invented
-values are counted separately, because an invented value is worse.
+per field, plus whether the expected checks failed. Missing and invented values are counted separately, because an invented value
+is worse. The rules:
+
+- Decimals by value (`4.2` is `4.20`). Names, tax IDs, SKUs and descriptions without case, spaces and invisible characters, as the
+  app matches them. Invoice number, dates and currency exactly.
+- A value that is absent on both sides is correct. An empty text is absent.
+- Lines by position. A skipped line also makes the ones after it wrong, so a score can be too low, never too high. An extra line
+  with nothing in it is one invented value.
+- A failed read counts all its values as "unread", in the same total. Answers of different origins, models or
+  runs are never added up; a table without all samples names the missing ones.
+- Only checks that need no catalogue and no other invoice are compared: the script has no database.
 
 - Default: scores stored responses. Free, and covered in CI by its own test in `npm test`. Output says "hand-written" if any response is.
-- `--live`: one real call per sample; saves responses and `eval-results/<date>-<model>.json`. Failures stay in the results.
+- `--live`: shows the number of calls and the highest cost, and waits for a typed "yes". One real call per sample; saves usable responses
+  and `eval-results/<date>-<model>.json` (`-2` for a second run that day) after each one. A document whose call was cut
+  short is `interrupted`: it may have been paid for. Failures stay in the results, with the
+  raw answer, and never replace a stored response.
 - Six invented documents show that the pipeline works. They do not estimate real-world accuracy, and the README says that next to
   any number.
 

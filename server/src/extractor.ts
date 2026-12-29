@@ -4,7 +4,8 @@ import { sha256 } from './samples.ts'
 import { type Extraction, type ExtractionMeta, extractionSchema } from './schema.ts'
 
 export const model = 'claude-opus-5-6'
-const maxInputTokens = 60_000
+export const maxInputTokens = 60_000
+export const maxOutputTokens = 16_000
 
 export type InvoiceFile = { bytes: Buffer; type: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' }
 
@@ -13,6 +14,8 @@ export type Answer = ExtractionMeta & {
   stopReason: Anthropic.StopReason | null
   text: string
   requestId?: string
+  /** Of a recorded answer: the result file of the evaluation that paid for it. */
+  run?: string
   /** For people who read the file. */
   note?: string
 }
@@ -81,11 +84,13 @@ export function liveExtractor(client: Anthropic): Extract {
 }
 
 /**
- * Two settings the environment must not change: ANTHROPIC_BASE_URL would send the key and the document elsewhere,
- * and ANTHROPIC_LOG=debug would print whole requests.
+ * Three settings the environment must not change: ANTHROPIC_BASE_URL would send the key and the document elsewhere,
+ * ANTHROPIC_LOG=debug would print whole requests, and ANTHROPIC_CUSTOM_HEADERS could replace the key, so that another account pays.
  */
-export const createClient = (apiKey: string, fetch?: typeof globalThis.fetch) =>
-  new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', logLevel: 'off', fetch })
+export function createClient(apiKey: string, fetch?: typeof globalThis.fetch) {
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS // The SDK has no option to ignore it.
+  return new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', logLevel: 'off', fetch })
+}
 
 // Asking the model to ignore instructions in the document helps, but nothing relies on it: the request has no tools,
 // the schema has no decision in it, and the checks and the approval happen elsewhere.
@@ -124,7 +129,7 @@ export async function askClaude(client: Anthropic, file: InvoiceFile): Promise<A
   try {
     const { input_tokens } = await client.messages.countTokens(request, { timeout: 15_000, maxRetries: 0 })
     if (input_tokens > maxInputTokens) return fail('too_many_tokens')
-    const message = await client.messages.create({ ...request, max_tokens: 16_000 }, { timeout: 240_000, maxRetries: 0 })
+    const message = await client.messages.create({ ...request, max_tokens: maxOutputTokens }, { timeout: 240_000, maxRetries: 0 })
     return {
       origin: 'live',
       model: message.model,

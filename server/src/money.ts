@@ -15,6 +15,13 @@ function parse(value: string) {
   return { digits: BigInt(whole + fraction), scale: fraction.length }
 }
 
+/** Compares by value: "4.2" is "4.20". For quantities and unit prices too, which may be finer than a cent. */
+export function sameDecimal(a: string, b: string): boolean {
+  const x = parse(a)
+  const y = parse(b)
+  return x.digits * 10n ** BigInt(y.scale) === y.digits * 10n ** BigInt(x.scale)
+}
+
 /** Exact minor units (cents), or null if the value has more decimals than the currency. Trailing zeros are fine. */
 export function toMinor(value: string, currency: Currency): bigint | null {
   const { digits, scale } = parse(value)

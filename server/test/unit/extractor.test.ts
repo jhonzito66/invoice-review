@@ -17,6 +17,8 @@ const expected = async (name: string) =>
   JSON.parse(await readFile(new URL(`../../../samples/${name}/expected.json`, import.meta.url), 'utf8'))
 const valid = await expected('clean')
 const validText = JSON.stringify(valid)
+/** Not a stored response: a live run replaces those. */
+const typed: Answer = { origin: 'hand-written', model: 'none', date: '2026-12-29', stopReason: 'end_turn', text: validText, usage: null }
 
 type Reply = (signal: AbortSignal) => Response | Promise<Response>
 const json = (body: unknown, status = 200, headers = {}): Reply => () => Response.json(body, { status, headers })
@@ -107,7 +109,7 @@ test('the stop reason decides before any parsing, so a complete answer does not 
     const { extract, done } = fake(counted(1), message(validText, stopReason))
     assert.deepEqual(await extract(pdf), { ok: false, error, retry, ...paid }, stopReason)
     done()
-    assert.deepEqual(validate({ ...byName.clean!.response, stopReason: stopReason as Answer['stopReason'] }), { ok: false, error, retry })
+    assert.deepEqual(validate({ ...typed, stopReason: stopReason as Answer['stopReason'] }), { ok: false, error, retry })
   }
 })
 
@@ -129,7 +131,7 @@ test('an answer that breaks the schema gives the same failure live and stored', 
     const { extract, done } = fake(counted(1), message(text))
     assert.deepEqual(await extract(pdf), { ...failure, ...paid }, name)
     done()
-    const response: Answer = { ...byName.clean!.response, stopReason: 'end_turn', text }
+    const response = { ...typed, text }
     const stored = new Map([[sha256(pdf.bytes), { response }]])
     assert.deepEqual(await recordedExtractor(stored)(pdf), failure, `${name}, stored`)
   }
@@ -219,6 +221,16 @@ test('the environment cannot send the key and the document to another address', 
   const { extract, requests } = fake(counted(1), message(validText))
   await extract(pdf)
   assert.deepEqual(requests.map(({ url }) => new URL(url).origin), ['https://api.anthropic.com', 'https://api.anthropic.com'])
+})
+
+test('the environment cannot replace the key, so no other account pays', async (t) => {
+  setEnv(t, 'ANTHROPIC_CUSTOM_HEADERS', 'X-Api-Key: other-key\nAuthorization: Bearer other-token')
+  const sent: Headers[] = []
+  await askClaude(createClient('test-key', async (_url, init) => {
+    sent.push(new Headers(init!.headers))
+    return Response.json({ input_tokens: 60_001 })
+  }), pdf)
+  assert.deepEqual(sent.map((headers) => [headers.get('x-api-key'), headers.get('authorization')]), [[null, 'Bearer test-key']])
 })
 
 test('nothing is logged, even when the environment asks the SDK for debug logs', async (t) => {

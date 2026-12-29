@@ -143,10 +143,11 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** AC22 is met with a fake client; the test proves that a wrong, a missing and an invented value are counted separately; output names the origin, model, date and sample size.
 - **Depends on:** T05, T06, T09
 - **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`. `askClaude` returns origin `live`: change it to `recorded` before saving a response.
+  Done in `runLive`, so a response file and a result file only ever say `recorded` or `hand-written`.
 
 ### T17 - Live run (owner)
 - **Files:** `samples/*/response.json`, `server/eval-results/*.json`
-- **What:** The owner sets the key in their own shell and runs `npm run eval -- --live`. Recheck model ID and price first. Commit the first complete run, good or bad. If the prompt changes afterwards, keep both results.
+- **What:** The owner sets the key in their own shell and runs `npm run eval -- --live`. Recheck model ID and price first (`price` in `server/src/eval.ts`), then type "yes" when it asks. Commit the first complete run, good or bad. If the prompt changes afterwards, keep both results.
 - **Done when:** Responses are marked `recorded` with model and date; the result file is committed; all tests pass with the new responses; no key is in the diff.
 - **Depends on:** T14, T16, Q1 and Q2. Skipped if Q2 is "no"; labels then stay "hand-written"
 
@@ -163,6 +164,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Problem, short GIF, how it works, quick start with and without a key, decisions and trade-offs, evaluation, known limits (no login, tax-inclusive prices, fixed catalogue, simulated photo, small sample), privacy note, link to the AI workflow.
 - **Done when:** The first screen explains the project without scrolling; every command was run from a clean clone; AC23 holds; images have alt text; the GIF is under 5 MB.
 - **Depends on:** T15, T17 (or its skip)
+- **Note:** Do not quote the score of the `discount` field alone: 5 of the 6 documents have no discount, so "absent on both sides" makes most of it.
 
 ### T20 - Complete the AI workflow document
 - **Files:** `docs/ai-workflow.md`
