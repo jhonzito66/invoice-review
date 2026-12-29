@@ -131,7 +131,7 @@ One migration: `server/db/001_init.sql`. The project is new, so no number is tak
 | `extraction jsonb`, `extraction_meta jsonb` | The model's validated answer plus an `id` per line, written once; origin, model, date, token counts |
 | `fields jsonb` | Current values. Starts as a copy of the extraction, with the same line ids, so the screen can show what the model read for each line |
 | `supplier_id` | Set by exact match or by the person |
-| `invoice_number_key` | Generated: `upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u2007\u202f\ufeff]', '', 'g'))`. The listed characters are no-break spaces that `\s` misses |
+| `invoice_number_key` | Generated: `upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u00ad\u2007\u200b-\u200f\u202a-\u202f\u2060-\u206f\ufeff]', '', 'g'))`. The listed characters are no-break spaces, the soft hyphen and invisible characters, which `\s` misses |
 | `version int` | Optimistic locking |
 | `decided_by`, `decided_at`, `decision_reason` | |
 

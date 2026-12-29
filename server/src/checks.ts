@@ -1,11 +1,13 @@
-import { agrees, type Item, key, matchesItem, type Supplier } from './matching.ts'
+import { agrees, type Item, key, matchesItem, matchSupplier, type Supplier } from './matching.ts'
 import { decimalPattern, formatMinor, isCurrency, multiply, toMinor } from './money.ts'
 import type { CheckResult, Fields, InvoiceStatus } from './schema.ts'
 
 type Input = {
   fields: Fields
-  /** The selected supplier, and the catalogue items of that supplier only. */
-  supplier: Supplier | null
+  supplierId: number | null
+  /** The whole catalogue: the document may point to a supplier that was not selected. */
+  suppliers: Supplier[]
+  /** Of the selected supplier only. */
   items: Item[]
   /** Other invoices with the same supplier_id and invoice_number_key. The database compares them, as its unique index does. */
   others: { status: InvoiceStatus }[]
@@ -29,7 +31,8 @@ function time(date: string | null, years = 0, days = 0) {
  * One result per problem, or one passed result per check. A check that could not run is absent, never passed. That happens only
  * when a blocking check has failed, so nothing is hidden at approval.
  */
-export function checkInvoice({ fields, supplier, items, others, today }: Input): CheckResult[] {
+export function checkInvoice({ fields, supplierId, suppliers, items, others, today }: Input): CheckResult[] {
+  const supplier = suppliers.find((one) => one.id === supplierId) ?? null
   const results: CheckResult[] = []
   const check = (name: CheckResult['check'], level: CheckResult['level'], run: (fail: (field: string, message: string) => void) => boolean) => {
     const before = results.length
@@ -84,9 +87,15 @@ export function checkInvoice({ fields, supplier, items, others, today }: Input):
   })
 
   check('supplier_agrees', 'needs_reason', (fail) => {
-    const name = isMissing(fields.supplierName) ? fields.supplierTaxId : fields.supplierName
-    if (!supplier || isMissing(name)) return false
-    if (!agrees(fields, supplier)) fail('supplierId', `The document says ${name}, but you chose ${endOfSentence(supplier.name)}`)
+    const { supplierName: name, supplierTaxId: taxId } = fields
+    if (!supplier || (isMissing(name) && isMissing(taxId))) return false
+    const taxIdDiffers = !isMissing(taxId) && key(taxId) !== key(supplier.taxId)
+    if ((taxIdDiffers && !isMissing(supplier.taxId)) || matchSupplier(fields, suppliers) !== supplier) {
+      // Show the value that contradicts the choice, not the one that agrees with it.
+      const nameAgrees = agrees({ supplierName: name, supplierTaxId: null }, supplier)
+      const shown = isMissing(name) || (nameAgrees && taxIdDiffers) ? taxId : name
+      fail('supplierId', `The document says ${shown}, but you chose ${endOfSentence(supplier.name)}`)
+    }
     return true
   })
 
@@ -126,7 +135,10 @@ export function checkInvoice({ fields, supplier, items, others, today }: Input):
     const less = minor(discount)
     const expected = sum([isMissing(subtotal) ? lineSum : minor(subtotal), less && -less, minor(shipping), minor(tax)])
     if (!currency || isMissing(total) || value === null || expected === null) return false
-    if (expected !== value) {
+    if (less !== null && less < 0n && value > 0n) {
+      // The sum would add this discount, so comparing it would only mislead.
+      fail('discount', 'Enter the discount as a positive amount.')
+    } else if (expected !== value) {
       fail('total', `The amounts add up to ${formatMinor(expected, currency)}, but the total is ${formatMinor(value, currency)}. Difference: ${formatMinor(abs(expected - value), currency)}.`)
     }
     return true

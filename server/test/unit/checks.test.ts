@@ -14,7 +14,8 @@ const fields: Fields = {
 }
 const supplier = { id: 1, name: 'Northlight Paper Ltd', taxId: '00-0000011', aliases: ['Northlight'] }
 const items = [{ sku: 'NP-1', description: 'Blue card, 50 sheets' }, { sku: 'NP-2', description: 'Red card' }]
-const input = { fields, supplier, items, others: [], today: '2026-11-10' }
+const other = { id: 2, name: 'Southmoor Tea Ltd', taxId: 'GB000000022', aliases: ['Southmoor'] }
+const input = { fields, supplierId: 1, suppliers: [supplier, other], items, others: [], today: '2026-11-10' }
 
 type Other = Partial<Omit<Parameters<typeof checkInvoice>[0], 'fields'>>
 const run = (change: Partial<Fields> = {}, other: Other = {}) =>
@@ -76,18 +77,30 @@ test('currency: amounts have no more decimals than the currency, unless they are
 
 test('known supplier: one must be selected, and checks that need it stay silent', () => {
   fails({}, [['known_supplier', 'supplierId', 'Choose a supplier from the catalogue. If it is not there, reject the invoice.']],
-    { supplier: null, others: [{ status: 'approved' }] })
+    { supplierId: null, others: [{ status: 'approved' }] })
 })
 
 test('supplier agrees: the document shows its name, alias or tax ID', () => {
   fails({ supplierName: 'NORTHLIGHT paper\u00a0ltd' }, [])
   fails({ supplierName: 'Other', supplierTaxId: '00-0000011' }, [])
   fails({ supplierName: 'Other' }, [['supplier_agrees', 'supplierId', 'The document says Other, but you chose Northlight Paper Ltd.']])
-  fails({ supplierName: 'Other' }, [['supplier_agrees', 'supplierId', 'The document says Other, but you chose Example Inc.']], { supplier: { ...supplier, name: 'Example Inc.' } })
+  fails({ supplierName: 'Other' }, [['supplier_agrees', 'supplierId', 'The document says Other, but you chose Example Inc.']], { suppliers: [{ ...supplier, name: 'Example Inc.' }] })
   fails({ supplierName: null, supplierTaxId: '99' }, [
     ['required', 'supplierName', 'Enter the supplier name.'],
     ['supplier_agrees', 'supplierId', 'The document says 99, but you chose Northlight Paper Ltd.'],
   ])
+})
+
+test('supplier agrees: a name or tax ID that contradicts the choice is shown', () => {
+  const says = (value: string, chosen = 'Northlight Paper Ltd') =>
+    [['supplier_agrees', 'supplierId', `The document says ${value}, but you chose ${chosen}.`]]
+  fails({ supplierTaxId: 'GB000000022' }, says('GB000000022'))
+  fails({ supplierTaxId: '99-9999999' }, says('99-9999999'))
+  fails({ supplierName: 'Southmoor', supplierTaxId: '00-0000011' }, says('Southmoor'))
+  fails({ supplierName: 'Southmoor', supplierTaxId: 'GB000000022' }, says('Southmoor'))
+  // The chosen supplier has no tax ID in the catalogue, but the one on the document belongs to another.
+  fails({ supplierTaxId: 'GB000000022' }, says('GB000000022'), { suppliers: [{ ...supplier, taxId: null }, other] })
+  fails({ supplierTaxId: '99-9999999' }, [], { suppliers: [{ ...supplier, taxId: null }, other] })
 })
 
 test('line amounts: one minor unit of rounding is accepted, two are not', () => {
@@ -127,6 +140,16 @@ test('total: subtotal - discount + shipping + tax, exactly', () => {
   fails({ subtotal: null, total: '100.01' }, [['total', 'total', 'The amounts add up to 100.00, but the total is 100.01. Difference: 0.01.']])
 })
 
+test('total: a discount is positive, except on a credit note', () => {
+  const amounts = { lines: [{ ...lineA, quantity: '1', unitPrice: '1268', amount: '1268' }], subtotal: '1268', shipping: null, tax: '16' }
+  fails({ ...amounts, discount: '-68', total: '1352' }, [['total', 'discount', 'Enter the discount as a positive amount.']])
+  fails({ ...amounts, discount: '68', total: '1216' }, [])
+  fails({
+    lines: [{ ...lineA, quantity: '-1', unitPrice: '1268', amount: '-1268' }],
+    subtotal: '-1268', discount: '-68', shipping: null, tax: '-16', total: '-1216',
+  }, [])
+})
+
 test('dates: the issue date is at most 1 day ahead and 5 years old', () => {
   const issued = (issueDate: string) => ({ issueDate, dueDate: null })
   fails(issued('2026-11-11'), [])
@@ -164,12 +187,13 @@ test('a check that could not run is absent, never passed', () => {
     for (const check of ['currency', 'line_amounts', 'subtotal', 'total']) assert.ok(!passes(run({ currency }), check), check)
   }
   for (const check of ['supplier_agrees', 'known_items', 'duplicate_approved', 'duplicate_open']) {
-    assert.ok(!passes(run({}, { supplier: null }), check), check)
+    assert.ok(!passes(run({}, { supplierId: null }), check), check)
   }
   for (const check of ['line_amounts', 'subtotal', 'known_items']) assert.ok(!passes(run({ lines: [] }), check), check)
   assert.ok(!passes(run({ total: null }), 'total'))
   assert.ok(!passes(run({ tax: '5.501' }), 'total'))
   assert.ok(!passes(run({ issueDate: null }), 'dates'))
+  assert.ok(!passes(run({ dueDate: 'soon' }), 'dates'))
 })
 
 test('a value that is not a decimal or a date never throws and blocks approval', () => {

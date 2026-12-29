@@ -77,7 +77,7 @@ test('a decision needs a name and a time', async () => {
 })
 
 test('an approved invoice needs a supplier and a number', async () => {
-  const unidentified = [{ supplier: null }, { number: null }, { number: ' ' }, { number: '\u00a0' }]
+  const unidentified = [{ supplier: null }, { number: null }, { number: ' ' }, { number: '\u00a0' }, { number: '\u200b' }]
   for (const invoice of unidentified) {
     await assert.rejects(decide(await insertInvoice(invoice), 'approved'), { constraint: 'approved_is_identifiable' })
   }
@@ -90,8 +90,9 @@ test('one approved invoice per supplier and number', async () => {
   await assert.rejects(decide(copy, 'approved'), { code: '23505', constraint: 'one_approved_per_number' })
   assert.equal(await statusOf(copy), 'needs_review')
 
-  // Spaces that PostgreSQL's \s misses.
-  for (const space of ['\u00a0', '\u2007', '\u202f', '\ufeff']) {
+  // Spaces that PostgreSQL's \s misses, and characters that nobody can see.
+  const hidden = ['\u00a0', '\u00ad', '\u2007', '\u200b', '\u200f', '\u202a', '\u202f', '\u2060', '\u2069', '\ufeff']
+  for (const space of hidden) {
     const other = await insertInvoice({ number: `AB${space}-12` })
     await assert.rejects(decide(other, 'approved'), { constraint: 'one_approved_per_number' },
       `U+${space.charCodeAt(0).toString(16)}`)
@@ -100,6 +101,7 @@ test('one approved invoice per supplier and number', async () => {
   await decide(copy, 'rejected')
   await decide(await insertInvoice({ number: 'AB-12', supplier: suppliers[1] }), 'approved')
   await decide(await insertInvoice({ number: 'AB12' }), 'approved')
+  await decide(await insertInvoice({ number: 'AB\u201112' }), 'approved') // A no-break hyphen is punctuation.
 })
 
 test('one open copy per file, allowed again after a rejection', async () => {
