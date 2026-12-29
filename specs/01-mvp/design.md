@@ -75,7 +75,7 @@ These go at the top of `web/src/styles.css`. Components use tokens, never raw co
 
   /* Shape and motion */
   --radius: 4px;          /* controls and upload area; the sheet itself is square */
-  --control: 2.25rem;     /* 36px minimum control height */
+  --control: 2.25rem;     /* 36px minimum control height; 2.75rem with (pointer: coarse) */
   --amount-col: 8.5rem;   /* amount column, shared by lines and totals */
   --remove-col: 2.5rem;   /* space right of the amounts, shared too */
   --settle: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -115,7 +115,7 @@ On pen-wash: ink 14.25, graphite 6.04, pen 7.37.
   the eye re-adapt at every glance, and would double the states to test. Revisit only if someone asks.
 - **One self-hosted font.** Atkinson Hyperlegible Next (SIL OFL 1.1) is drawn to keep similar characters apart, which is this product's
   job: catching a misread `0`/`O`, `1`/`l`/`I` or `6`/`8`. Its zero is slashed, and its ten digits measured the same width with
-  `tabular-nums` (they differ without it). The Latin variable file is 33 KB. It is a committed file, not an npm dependency.
+  `tabular-nums` (they differ without it). The variable file is 48 KB, unchanged from the official repository. It is a committed file, not an npm dependency.
 - **Money** is always `tabular-nums`, right-aligned, with the currency's decimals. Inputs show the raw string (`1284.00`). Text outside
   inputs groups thousands (`1,284.00`). Group with string operations; never call `Number()` on money.
 - **Dates** show as `2026-11-03` in fields, notes and messages: it is the stored form, and it cannot be read as 11 March. Times in the
@@ -135,10 +135,12 @@ Seven inline SVGs, 16px, `currentColor`, 1.75 stroke, `aria-hidden="true"`, `ver
 | Outlined diamond with `!` | Needs review / Needs a reason | reason |
 | Filled octagon with `!` | Must fix / action refused | fail |
 | Circle with tick | Check passed (pass) / Approved (pen) | pass or pen |
-| Circle with cross | Rejected | pen |
+| Solid circle with the cross cut out | Rejected | pen |
 | Cross | Remove line | graphite |
 
-The shapes differ, so status holds in greyscale. Rejected is not red: it is a normal, finished decision. Red means "you must act".
+The shapes differ, so status holds in greyscale. Approved is outlined and Rejected solid, because at 16px a tick and a cross look alike. Rejected is not red: it is a normal, finished decision. Red means "you must act".
+
+The favicon is `web/public/favicon.svg`: a pen-coloured figure over the double rule. It is a file, because the CSP refuses data URLs.
 
 ## Components
 
@@ -154,6 +156,7 @@ All: `--control` high, padding `--s2 --s4` or less, `--strong`, `--radius`, `whi
 
 - **Hover:** primary to pen-deep; secondary border to ink. **Active:** same as hover, no movement.
 - **Busy:** the label changes ("Saving...", "Approving..."), `aria-disabled="true"`, clicks ignored. The width may change; no spinner.
+- **Touch:** with `(pointer: coarse)`, `--control` is 2.75rem, and inputs, selects and textareas are 1rem.
 - **Unavailable:** `aria-disabled="true"`, not `disabled`, so it stays focusable and can explain itself. Graphite text, sheet background,
   dashed edge border. The reason is visible text nearby, linked with `aria-describedby`.
 
@@ -236,7 +239,7 @@ Icon plus word, `--strong`, no background, no pill: Waiting, Reading, Needs revi
 ### Mode banner
 
 A text line in the page header on every screen, in graphite. Not dismissible, not an alert. Exact copy is below. Live mode uses ink,
-`--strong` and the diamond icon, because it costs money and sends files out.
+`--strong` and the diamond icon, because it costs money and sends files out. Its space is reserved until the mode is known.
 
 ### History entry
 
@@ -257,13 +260,16 @@ and a written reason where needed, are the deliberate step. Leaving with unsaved
 ### Upload area
 
 A dashed edge border on sheet, with a real button that opens a visually hidden file input. The whole area accepts a drop.
+Content starts at the top, so the button does not move when a result appears below it. The title is an `h2`.
 
 | State | Look and text |
 |---|---|
-| Idle | "Drop an invoice here" / "PDF, PNG, JPEG or WebP, up to 5 MB" / Choose a file |
-| Dragging over | pen border, pen-wash background, "Drop to upload" |
-| Uploading | "Uploading march-invoice.pdf..." |
-| Refused | Notice text inside the area; the button stays |
+| Idle | "Upload an invoice" / "Drop it here or choose a file. PDF, PNG, JPEG or WebP, up to 5 MB" / Choose a file |
+| Recorded mode | A second note: "Recorded mode reads only the samples. For your own file, you type the values." Both notes describe the button |
+| Dragging over | pen border, pen-wash background, the title says "Drop to upload" |
+| Uploading | The title says "Uploading march-invoice.pdf..." |
+| Added | A note below the button: "Added march-invoice.pdf." One per file |
+| Refused | File name and notice text below the button. If the server was lost: "Upload again" |
 
 ## Screen 1: Inbox
 
@@ -276,30 +282,45 @@ Wide, content up to 70rem:
 Invoice review            Recorded mode. Samples replay stored responses. Nothing is ...
 
   Invoices
+  A model reads each invoice. You check it against the original, correct it, then ...
   +- - - - - - - - - - - - - - -+   Or try a sample
-  | Drop an invoice here        |   Clean invoice       [Load]   Messy photo      [Load]
-  | PDF, PNG, JPEG or WebP ...  |   Wrong total         [Load]   Duplicate        [Load]
+  | Upload an invoice           |   Clean invoice       [Load]   Messy photo      [Load]
+  | Drop it here or choose ...  |   Added to the list below.
+  | Recorded mode reads only ...|   Wrong total         [Load]   Duplicate        [Load]
   | [Choose a file]             |   Hidden instructions [Load]   Two pages, EUR   [Load]
   +- - - - - - - - - - - - - - -+
 
   Received
-  ==================================================================================
-  <!> Needs review   Pebblewick Office Supplies Inc.   PB-20481    USD 176.64   09:12
-  ----------------------------------------------------------------------------------
-  (/) Reading        two-page-eur.pdf                                           09:12
-  ----------------------------------------------------------------------------------
-  (v) Approved       Quillmere Coffee Roasters Ltd     QC-7731   GBP 1,284.00   2 Nov
+  =========================================================================================
+  <!> Needs review  Pebblewick Office ...  messy-photo.jpg  PB-20481    USD 176.64    09:12
+  -----------------------------------------------------------------------------------------
+  (/) Reading       two-page-eur.pdf                                                  09:12
+  -----------------------------------------------------------------------------------------
+  (v) Approved      Quillmere Coffee ...   clean.pdf        QC-7731   GBP 1,284.00    2 Nov
 ```
 
-360 px, and 200% zoom of a 1280 px window (640 px; samples keep two columns there):
+Middle, list from 36rem wide (also 200% zoom of a 1280 px window; samples keep two columns there):
+
+```
+<!> Needs review  Pebblewick Office Supplies Inc.          USD 176.64
+                  PB-20481 · messy-photo.jpg                    09:12
+---------------------------------------------------------------------
+(/) Reading       two-page-eur.pdf
+                                                                09:12
+```
+
+360 px:
 
 ```
 Invoice review
 Recorded mode. Samples replay ...
 
 Invoices
+A model reads each invoice. ...
 +- - - - - - - - - - - - - - - -+
-| Drop an invoice here          |
+| Upload an invoice             |
+| Drop it here or choose ...    |
+| Recorded mode reads only ...  |
 | [Choose a file]               |
 +- - - - - - - - - - - - - - - -+
 Or try a sample
@@ -311,15 +332,19 @@ Received
 Pebblewick Office      USD 176.64
 Supplies Inc.
 <!> Needs review            09:12
-PB-20481
+PB-20481 · messy-photo.jpg
 ---------------------------------
 ```
 
+- The list layout follows the width of the list in rem (container query), so larger text changes it too: stacked, middle from 36rem, one line
+  from 66rem. Below 16rem (200% text on a phone) every value has its own line.
+- Once the supplier is known, the file name stays as a graphite note, so a sample or upload can still be recognised.
 - The list is a `<ul>`, newest first as the API returns it. Each row has one link: the supplier name, or the file name until one is known.
   The link covers the row with a stretched `::after`, and the row border turns ink on hover.
-- Visually hidden labels precede number, total and time. Currency comes before the amount, so figures align on the right.
+- Visually hidden labels precede file, number, total and time. Currency comes before the amount, so figures align on the right.
 - Undecided rows have `--strong` supplier names. Decided rows are regular. No filters: they are not in the spec.
-- Sample "Load" buttons are named "Load sample: Clean invoice".
+- Sample "Load" buttons are named "Load sample: Clean invoice". While sending or waiting its turn, a button says "Loading..." and ignores
+  clicks. The result shows under the sample's name: "Added to the list below.", or the notice.
 
 **States**
 
@@ -328,7 +353,8 @@ PB-20481
 | Loading | "Loading invoices..." in the list's place, only after 300 ms |
 | Empty | "No invoices yet. Upload one, or load a sample to see a full review." |
 | Server unreachable | Notice in the list's place, or above it if a list is already shown. Keep the old list |
-| Polling fails | Same notice; polling continues, and the notice leaves by itself on success |
+| Polling fails | Same notice; polling continues, and the notice leaves by itself on success. The live region says it once, not on each poll |
+| Try again | "Trying..." and `aria-disabled` until the answer. A repeated failure is said again |
 | Status changes | Text changes in place. Rows never reorder under the pointer |
 
 After an upload or a sample load the person stays on the Inbox. The new row appears first, and the live region says "Added messy-photo.jpg.
@@ -512,15 +538,26 @@ or "we". Angle brackets are values.
 | Origin, hand-written | Hand-written sample response |
 | Origin, live | Read by \<model\>, \<date\> |
 
+**Inbox**
+
+| Where | Text |
+|---|---|
+| Under the title | A model reads each invoice. You check it against the original, correct it, then approve or reject it. |
+| Upload area | Upload an invoice / Drop it here or choose a file. PDF, PNG, JPEG or WebP, up to 5 MB |
+| Upload area, recorded mode | Recorded mode reads only the samples. For your own file, you type the values. |
+| Sample loaded | Added to the list below. |
+
 **Upload**
 
 | Case | Text |
 |---|---|
+| Added | Added \<file name\>. |
 | Too large | This file is larger than 5 MB. Choose a smaller one. |
 | Empty | This file is empty. Choose another one. |
 | Wrong type | This is not a PDF, PNG, JPEG or WebP file. The content was checked, not the name. |
+| Cannot be opened | This file could not be opened. Choose another one. |
 | Already here | This file is already in the list. **Open the existing invoice** |
-| Unreachable | The server is not responding. Check that the app is running, then try again. **Try again** |
+| Unreachable | The server is not responding. Check that the app is running, then try again. **Try again** for the list, **Upload again** for a file |
 
 **Checks** (the server returns these; T05)
 
