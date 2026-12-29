@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { transaction } from '../../src/db.ts'
+import { key } from '../../src/matching.ts'
 import { migrate } from '../../src/migrate.ts'
 import { testDatabase } from './helpers.ts'
 
@@ -97,6 +98,13 @@ test('one approved invoice per supplier and number', async () => {
     await assert.rejects(decide(other, 'approved'), { constraint: 'one_approved_per_number' },
       `U+${space.charCodeAt(0).toString(16)}`)
   }
+
+  // All of them at once, as Unicode lists them. key() decides what counts as missing, so it must remove them too.
+  const all = Array.from({ length: 0x110000 }, (_, code) => code).filter((code) => code && (code < 0xd800 || code > 0xdfff))
+    .map((code) => String.fromCodePoint(code)).filter((char) => /[\s\p{Cc}\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/u.test(char)).join('')
+  const { rows } = await pool.query('SELECT invoice_number_key AS key FROM invoices WHERE id = $1', [await insertInvoice({ number: `ab${all}-12` })])
+  assert.equal(rows[0].key, 'AB-12')
+  assert.equal(key(all), '')
 
   await decide(copy, 'rejected')
   await decide(await insertInvoice({ number: 'AB-12', supplier: suppliers[1] }), 'approved')

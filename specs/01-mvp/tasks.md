@@ -104,12 +104,18 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** The UI part of AC8, AC14 and AC16 holds; manual entry works after a failed extraction; focus moves to the first problem after a refused action.
 - **Depends on:** T09, T11
 - **Design note:** Build from [design.md](design.md): field states, review bar, focus table and decision area. "Your name" is at the top, because saving and retrying need it too, and it is remembered in `localStorage`.
+- **Notes from T09:**
+  - After a 422 from approve, replace the problem list on screen with `details.checks`. Take `seen` from the list that is shown. `blocking_checks` lists only the problems that must be fixed, so also reload the detail.
+  - After a 500, a network error or a 409, reload the detail, because the save may have worked. If the stored values equal the typed ones, show them as saved. If there is a decision, show it.
+  - Problems without an input, `lines` and `lines.<id>`, go in the notice.
 
 ### T13 - Run everything with Docker [P with T11]
 - **Files:** `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml`
 - **What:** Build the web app, run the server as a non-root user, health checks, ports on `127.0.0.1`, environment pass-through. CI job 2 builds and waits for health.
 - **Done when:** From a clean clone without `.env`, `docker compose up` serves the app in recorded mode; data survives a restart; no key is stored in the image.
 - **Depends on:** T09, T10
+- **Note:** Set `stop_grace_period: 280s` for the app. On SIGTERM the server waits up to 270 seconds for a read that may already be paid for; Compose kills after 10 by default. Start it with `node` directly, so that it gets the signal; a second one ends it at once.
+- **Note:** Set `init: true` for the app: without it, process 1 ignores a signal that comes before the server is ready.
 - **Note:** The health check must call `localhost`: the server refuses any other `Host` with 403.
 - **Note:** Set `log_error_verbosity=terse` for PostgreSQL in Compose and test it: its own log can quote a document that it refused.
 

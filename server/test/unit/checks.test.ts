@@ -77,7 +77,7 @@ test('currency: amounts have no more decimals than the currency, unless they are
 
 test('known supplier: one must be selected, and checks that need it stay silent', () => {
   fails({}, [['known_supplier', 'supplierId', 'Choose a supplier from the catalogue. If it is not there, reject the invoice.']],
-    { supplierId: null, others: [{ status: 'approved' }] })
+    { supplierId: null, others: [{ id: 'a', status: 'approved' }] })
 })
 
 test('supplier agrees: the document shows its name, alias or tax ID', () => {
@@ -174,12 +174,16 @@ test('known items: every line is in the catalogue of the supplier', () => {
 test('duplicates: approved ones block, open ones need a reason, rejected ones do not count', () => {
   const approved = ['duplicate_approved', 'invoiceNumber', 'Invoice NP-77 from Northlight Paper Ltd is already approved.']
   const open = ['duplicate_open', 'invoiceNumber', 'Another open invoice has the same supplier and number.']
-  fails({}, [approved], { others: [{ status: 'approved' }] })
-  for (const status of ['queued', 'processing', 'needs_review'] as const) fails({}, [open], { others: [{ status }] })
-  fails({}, [approved, open], { others: [{ status: 'needs_review' }, { status: 'approved' }] })
-  fails({}, [], { others: [{ status: 'rejected' }] })
+  fails({}, [approved], { others: [{ id: 'a', status: 'approved' }] })
+  for (const status of ['queued', 'processing', 'needs_review'] as const) fails({}, [open], { others: [{ id: 'a', status }] })
+  fails({}, [approved, open], { others: [{ id: 'a', status: 'needs_review' }, { id: 'b', status: 'approved' }] })
+  fails({}, [], { others: [{ id: 'a', status: 'rejected' }] })
+  // The first of each kind, for a link.
+  const others = [['a', 'rejected'], ['b', 'queued'], ['c', 'approved'], ['d', 'queued']].map(([id, status]) => ({ id: id!, status: status as 'queued' }))
+  assert.deepEqual(run({}, { others }).flatMap(({ check, invoiceId }) => (invoiceId ? [[check, invoiceId]] : [])),
+    [['duplicate_approved', 'c'], ['duplicate_open', 'b']])
   // Two invoices without a number are not copies of each other.
-  fails({ invoiceNumber: ' ' }, [['required', 'invoiceNumber', 'Enter the invoice number.']], { others: [{ status: 'needs_review' }] })
+  fails({ invoiceNumber: ' ' }, [['required', 'invoiceNumber', 'Enter the invoice number.']], { others: [{ id: 'a', status: 'needs_review' }] })
 })
 
 test('a check that could not run is absent, never passed', () => {

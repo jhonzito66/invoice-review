@@ -468,7 +468,7 @@ test('a wrong live configuration stops the server at once', async () => {
   assert.match(output, /EXTRACTOR=live needs ANTHROPIC_API_KEY/)
 })
 
-test('SIGTERM ends the server cleanly, and a stalled client cannot stop it', { timeout: 60_000 }, async (t) => {
+test('SIGTERM ends the server cleanly, and a stalled client is cut off after 5 seconds', { timeout: 60_000 }, async (t) => {
   for (const stalled of [false, true]) {
     const server = start({ DATABASE_URL: url, PORT: '0' })
     t.after(() => server.kill('SIGKILL'))
@@ -484,7 +484,77 @@ test('SIGTERM ends the server cleanly, and a stalled client cannot stop it', { t
     server.kill('SIGTERM')
     const [code] = await once(server, 'exit')
     client.destroy()
-    assert.equal(code, stalled ? 1 : 0)
+    assert.equal(code, 0)
     assert.ok(Date.now() - asked < 8_000)
+    if (stalled) assert.ok(Date.now() - asked > 4_500)
   }
+})
+
+/** Starts the server on one waiting sample whose save takes 7 seconds: longer than open requests get. */
+async function serverSavingSlowly(t: TestContext, nodeOptions = '') {
+  await pool.query(`UPDATE invoices SET status = 'needs_review', claim_id = NULL WHERE status IN ('queued', 'processing')`)
+  const id = await stored()
+  await pool.query(`
+    CREATE FUNCTION slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(7); RETURN NEW; END $$;
+    CREATE TRIGGER slow BEFORE INSERT ON audit_events FOR EACH ROW WHEN (NEW.type = 'extraction_failed') EXECUTE FUNCTION slow()`)
+  const sleeping = `FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`
+  const server = start({ DATABASE_URL: url, PORT: '0', NODE_OPTIONS: nodeOptions })
+  t.after(async () => {
+    server.kill('SIGKILL')
+    // PostgreSQL finishes the sleep even though its client is gone.
+    await pool.query(`SELECT pg_terminate_backend(pid) ${sleeping}`)
+    await pool.query('DROP FUNCTION slow CASCADE')
+  })
+  const port = await listening(server)
+  while (!(await pool.query(`SELECT 1 ${sleeping}`)).rowCount) await new Promise((resolve) => setTimeout(resolve, 20))
+  const status = async () => (await pool.query('SELECT status FROM invoices WHERE id = $1', [id])).rows[0].status
+  return { server, port, status }
+}
+
+test('stopping refuses requests at once, but waits for the result that is being saved', { timeout: 60_000 }, async (t) => {
+  const { server, port, status } = await serverSavingSlowly(t)
+  const asked = Date.now()
+  server.kill('SIGTERM')
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/api/health`))
+  assert.equal(server.exitCode, null)
+  assert.deepEqual(await once(server, 'exit'), [0, null])
+  assert.ok(Date.now() - asked > 5_500)
+  assert.equal(await status(), 'needs_review')
+})
+
+test('a second signal, also of the other kind, ends the server immediately', { timeout: 60_000 }, async (t) => {
+  const { server, status } = await serverSavingSlowly(t)
+  server.kill('SIGTERM')
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const asked = Date.now()
+  server.kill('SIGINT')
+  assert.deepEqual(await once(server, 'exit'), [1, null])
+  assert.ok(Date.now() - asked < 2_000)
+  assert.equal(await status(), 'processing')
+})
+
+test('the server ends after 270 seconds even if the worker does not', { timeout: 60_000 }, async (t) => {
+  // In the child, 270 seconds pass in one.
+  const shorter = 'const real = setTimeout; globalThis.setTimeout = (run, ms, ...rest) => real(run, ms === 270000 ? 1000 : ms, ...rest)'
+  const { server } = await serverSavingSlowly(t, `--import data:text/javascript,${encodeURIComponent(shorter)}`)
+  const asked = Date.now()
+  server.kill('SIGTERM')
+  assert.deepEqual(await once(server, 'exit'), [1, null])
+  assert.ok(Date.now() - asked < 4_000)
+})
+
+test('a stop signal at the moment the port opens does not start the worker', { timeout: 60_000 }, async (t) => {
+  const id = await stored()
+  const signal = `import net from 'node:net'
+    const { listen } = net.Server.prototype
+    net.Server.prototype.listen = function (...args) {
+      this.once('listening', () => process.emit('SIGTERM'))
+      return listen.apply(this, args)
+    }`
+  const server = start({ DATABASE_URL: url, PORT: '0', NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(signal)}` })
+  t.after(() => server.kill('SIGKILL'))
+  assert.deepEqual(await once(server, 'exit'), [0, null])
+  const { rows } = await pool.query('SELECT status, attempts FROM invoices WHERE id = $1', [id])
+  assert.deepEqual(rows, [{ status: 'queued', attempts: 0 }])
 })

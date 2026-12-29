@@ -79,13 +79,13 @@ test('text that PostgreSQL cannot store as jsonb is refused', () => {
   assert.ok(accepts({ supplierName: '<b>Zoë</b> 😀\n' })) // Only text: escaping is the job of the screen.
 })
 
-test('edited fields need a unique id on every line', () => {
+test('edited lines have a unique id, or none if they are new', () => {
   const a = { ...line, id: '3f0c2a54-6a0e-4c43-9a43-0d3f4d1f9b11' }
   const b = { ...line, id: '8d3e1c77-52a5-4b0e-8a55-6f0f4f0a7c22' }
   const acceptsLines = (lines: object[]) => fieldsSchema.safeParse({ ...invoice, lines }).success
   assert.ok(acceptsLines([a, b]))
   assert.ok(!acceptsLines([a, a]))
-  assert.ok(!acceptsLines([line]))
+  assert.ok(acceptsLines([a, line, line]))
   assert.ok(!acceptsLines([{ ...line, id: '1' }]))
   assert.ok(!acceptsLines(Array.from({ length: 201 }, () => ({ ...line, id: crypto.randomUUID() }))))
   assert.ok(!acceptsLines([{ ...a, status: 'approved' }]))

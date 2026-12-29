@@ -131,7 +131,7 @@ One migration: `server/db/001_init.sql`. The project is new, so no number is tak
 | `extraction jsonb`, `extraction_meta jsonb` | The model's validated answer plus an `id` per line, written once; origin, model, date, token counts |
 | `fields jsonb` | Current values. Starts as a copy of the extraction, with the same line ids, so the screen can show what the model read for each line |
 | `supplier_id` | Set by exact match or by the person |
-| `invoice_number_key` | Generated: `upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u00ad\u2007\u200b-\u200f\u202a-\u202f\u2060-\u206f\ufeff]', '', 'g'))`. The listed characters are no-break spaces, the soft hyphen and invisible characters, which `\s` misses |
+| `invoice_number_key` | Generated: the invoice number in upper case, without spaces, control characters and other invisible characters. The exact list is in `001_init.sql`: PostgreSQL's `\s` misses most of them |
 | `version int` | Optimistic locking |
 | `decided_by`, `decided_at`, `decision_reason` | |
 
@@ -214,12 +214,23 @@ JSON, except upload and file. Errors: `{ error: { code, message, details? } }`.
 | 6 | `GET /api/invoices/:id` | Fields, extraction, checks, history, version | 404 |
 | 7 | `GET /api/invoices/:id/file` | Original document | 404 |
 | 8 | `PUT /api/invoices/:id/fields` | `{ version, reviewer, supplierId, fields }`; one event per change | 409, 422 |
-| 9 | `POST /api/invoices/:id/approve` | `{ version, reviewer, reason? }` | 409 stale or duplicate, 422 checks |
+| 9 | `POST /api/invoices/:id/approve` | `{ version, reviewer, reason?, seen? }` | 409 stale or duplicate, 422 checks |
 | 10 | `POST /api/invoices/:id/reject` | `{ version, reviewer, reason }` | 409, 422 |
 | 11 | `POST /api/invoices/:id/retry` | `{ version, reviewer }`; only while `fields` is empty | 409 |
 
 - Routes 8 to 11 lock the row, check `version` and status `needs_review`, then write and add events in one transaction. Approve
   recomputes the checks inside that transaction and turns the unique violation (`23505`) into a 409 with the other invoice's id.
+- Routes 8 to 11 answer with the same detail as route 6. Their bodies and the `details` of each error are typed in `schema.ts`.
+- 409 codes: `stale_version`, `not_in_review` and `already_read` give the current version and status; `already_approved` gives the
+  id of the approved invoice. 422 codes: `invalid_request` lists `{ field, message }`; `blocking_checks`, `reason_required` and
+  `new_problems` list the failed checks. If the duplicate was approved before the checks ran, it is a blocking check (422), not
+  `already_approved`.
+- `seen` has the names of the failed checks that the person was shown. Approval is refused with `new_problems` if another one fails:
+  duplicates, dates and the catalogue can change the checks without a new version.
+- A failed duplicate check has the `invoiceId` of the other invoice, for a link: the approved one, or the oldest open one.
+- Lines in route 8: a saved line comes back with its id, a new one has no id and the server gives it one, and a saved id that is
+  absent means the line was removed. An unknown or repeated id is a 422. Saved lines keep their order; new ones go to the end.
+- A save that changes nothing writes nothing: no event, no new version.
 - A hook refuses any non-GET request whose `Origin` does not match `Host`.
   It also refuses every request whose `Host` is not this computer, because a hostile domain can point to 127.0.0.1.
 - A failed extraction leaves `fields` null; the form shows it as empty. The first save creates the fields.
