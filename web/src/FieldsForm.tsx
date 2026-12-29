@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useSyncExternalStore } from 'react'
 import type { Currency } from '../../server/src/money.ts'
 import type { CheckResult, InvoiceDetail, Meta } from '../../server/src/schema.ts'
-import { type Column, columns, isAmount, labelOf, labels, type Values, valueAt, valuesOf } from './fields.ts'
+import { type Column, columns, isAmount, isEdited, labelOf, labels, type Values, valueAt, valuesOf } from './fields.ts'
 import { formatMoney, Icon } from './shared.tsx'
 
 export type Form = {
@@ -47,7 +47,7 @@ function originalOf(form: Form, path: string): { source: string; value: string |
     // Not in the model's answer: the server matched it. The first change in the history tells what it was.
     const first = history.find(({ type, detail }) => type === 'field_changed' && detail.field === path)
     const matched = first ? first.detail.old as string | null : supplierName(form, valueAt(valuesOf(form.invoice), path))
-    return matched === supplierName(form, value) ? null : { source: 'Matched by software', value: matched }
+    return matched === supplierName(form, value) ? null : { source: 'System matched', value: matched }
   }
   const read = valueAt({ supplierId: null, fields: extraction }, path)
   return read === undefined || read === value ? null : { source: 'Model read', value: read }
@@ -59,10 +59,10 @@ function look(form: Form, path: string) {
   const value = valueAt(values, path) ?? null
   const problems = decided ? [] : form.problems.filter(({ field }) => field === path)
   const saved = valueAt(valuesOf(invoice), path)
-  const edited = value !== (saved ?? null)
+  const edited = isEdited(valuesOf(invoice), values, path)
   const original = originalOf(form, path)
   const level = refused[path] ? 'blocking' : edited ? 'edited' : problems.find((problem) => problem.level === 'blocking')?.level ?? problems[0]?.level
-  return { value, problems, refusal: refused[path], edited, original, level, isNoted: original !== null || (edited && saved !== undefined) }
+  return { value, problems, refusal: refused[path], edited, original, level, isNoted: original !== null || (edited && saved !== undefined && invoice.extraction !== null) }
 }
 
 const currencies: Currency[] = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']
@@ -138,12 +138,13 @@ function Notes({ form, path, column }: At & { column?: string }) {
       {(refusal || problems.length > 0) && (
         <div className="problems">
           <div id={`${path}-problem`}>
-            {refusal ? <Message level="blocking">{start}{refusal}</Message> : problems.map((problem) => (
-              <Message key={problem.check} level={problem.level}>{start}<ProblemText problem={problem} /></Message>
+            {refusal ? <Message level="blocking">{start}{refusal}</Message> : problems.map((problem) => (edited
+              ? <p key={problem.check} className="note">{start}Last check: <ProblemText problem={problem} /></p>
+              : <Message key={problem.check} level={problem.level}>{start}<ProblemText problem={problem} /></Message>
             ))}
           </div>
-          {form.goNext && problems.length > 0 && (
-            <button type="button" className="text-button" onClick={() => form.goNext!(path)}>Next problem</button>
+          {form.goNext && problems.length > 0 && !edited && (
+            <>{' '}<button type="button" className="text-button" onClick={() => form.goNext!(path)}>Next problem</button></>
           )}
         </div>
       )}
@@ -179,6 +180,7 @@ const onNarrow = (changed: () => void) => {
 function Lines({ form }: { form: Form }) {
   const { decided, values: { fields: { lines } }, invoice } = form
   const { extraction } = invoice
+  const about = look(form, 'lines')
   const isNarrow = useSyncExternalStore(onNarrow, () => narrow.matches)
   // Stacked, the description comes first. The order here is also the one of the Tab key.
   const names: Column[] = isNarrow ? ['description', 'sku', 'quantity', 'unitPrice', 'amount'] : ['sku', 'description', 'quantity', 'unitPrice', 'amount']
@@ -233,7 +235,7 @@ function Lines({ form }: { form: Form }) {
           })}
         </table>
       ) : decided ? <p id="lines" tabIndex={-1} className="note">No lines.</p>
-        : <p className="note">No lines yet. An invoice needs at least one line with an amount.</p>}
+        : <p className="note">No lines yet.{!about.problems.length && !about.refusal && ' An invoice needs at least one line with an amount.'}</p>}
       <Notes form={form} path="lines" />
       {!decided && (
         <button type="button" id="lines" className="button" aria-describedby="lines-problem" onClick={form.addLine}>Add line</button>
@@ -266,6 +268,7 @@ function Totals({ form }: { form: Form }) {
 }
 
 export function FieldsForm({ form }: { form: Form }) {
+  const { extraction, extractionMeta } = form.invoice
   return (
     <form
       id="fields" className={form.decided ? 'fields decided' : 'fields'} noValidate autoComplete="off"
@@ -273,6 +276,11 @@ export function FieldsForm({ form }: { form: Form }) {
     >
       <section className="header-fields">
         <h2>Invoice</h2>
+        {extraction && !form.decided && (
+          <p className="note">
+            Read from the document{extractionMeta?.origin !== 'hand-written' && ' by the model'}. Compare each value with the original.
+          </p>
+        )}
         <Field form={form} path="supplierId" />
         <Field form={form} path="supplierName" />
         <Field form={form} path="supplierTaxId" />

@@ -76,7 +76,7 @@ These go at the top of `web/src/styles.css`. Components use tokens, never raw co
   /* Shape and motion */
   --radius: 4px;          /* controls and upload area; the sheet itself is square */
   --control: 2.25rem;     /* 36px minimum control height; 2.75rem with (pointer: coarse) */
-  --amount-col: 8.5rem;   /* amount column, shared by lines and totals */
+  --amount-col: 9rem;     /* amount column, shared by lines and totals */
   --remove-col: 2.5rem;   /* space right of the amounts, shared too */
   --settle: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --quick: 120ms ease-out;
@@ -87,7 +87,7 @@ body { background: var(--desk); color: var(--ink); font: var(--regular) var(--te
 input, select, textarea, button { font: inherit; font-variant-numeric: inherit; color: inherit; }
 ::selection { background: var(--pen); color: var(--sheet); }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
-html { scroll-padding-block: 7rem 2rem; }   /* the sticky bar never covers the focused field */
+html { scroll-padding-block: 7.5rem 2rem; }   /* the sticky bar never covers the focused field */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; scroll-behavior: auto !important; } }
 ```
 
@@ -169,7 +169,7 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 | Untouched | 1px edge border | nothing |
 | Hover | ink border | |
 | Focus | focus ring | |
-| Edited, not saved | 1px pen border | **Edited.** Model read: 176.64 |
+| Edited, not saved | 1px pen border | **Edited.** Model read: 176.64. An old problem stays in graphite, without icon or Next problem: "Last check: " + message |
 | Corrected and saved | 1px edge border | **Corrected.** Model read: 176.64 |
 | Needs a reason | 2px reason border, `aria-invalid` | diamond + message |
 | Must fix | 2px fail border, `aria-invalid` | octagon + message |
@@ -177,6 +177,9 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 
 - "Edited." and "Corrected." are pen, `--strong`. "Model read: ..." is graphite. Never strike the model's value through: it must stay legible.
 - Show the note only when the value differs from the model's. If the model found nothing: "**Corrected.** Model read: nothing".
+  Without a model's answer (manual entry) there is no note: every value is a person's.
+- The supplier is matched by software, not read: "**Corrected.** System matched: \<supplier\>", or "System matched: nothing".
+- The lines as a whole count as edited when any line differs from the saved ones.
 - Compensate padding for the 2px border, so nothing shifts.
 - `aria-describedby` lists message, then note. The message starts with visually hidden "Must fix: " or "Needs a reason: ".
 - Problem text and the checks list use the **same sentence**, from the server.
@@ -186,8 +189,9 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 
 ### Line-item table
 
-- Real `<table>` with a visually hidden caption "Invoice lines". Columns: SKU 5.5rem, Description (rest), Qty 4rem, Unit price 6rem,
-  Amount `--amount-col`, remove `--remove-col`. `table-layout: fixed`.
+- Real `<table>` with a visually hidden caption "Invoice lines". Columns: SKU 5.5rem, Description (rest), Qty 3.5rem, Unit price 6.5rem (7rem
+  with `(pointer: coarse)`), Amount `--amount-col`, remove `--remove-col`. `table-layout: fixed`. Side padding `--s2`, but `--s3` right of Amount, as in
+  the totals. The widths hold 9999999.99 in an input, and 9,999,999.99 as text.
 - Cells hold square inputs with `border-width: 0 0 1px`, so the lines join and rows read as a ledger. A problem cell gets the full 2px border.
 - Every input has its own name, such as `aria-label="Line 2, unit price"`. Names never depend on table headers.
 - Row messages and notes go in one full-width row under the line, each starting with the column: "Amount: 5 x 8.90 = 44.50, but the
@@ -195,7 +199,7 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 - A line added by a person shows "**Added.** Not read by the model".
 - **Add line** sits under the last row and moves focus to the new SKU. **Remove** acts at once, because nothing is saved yet and Discard
   brings it back. Focus goes to the same column of the next line, then the previous line, then Add line.
-- **Empty:** "No lines yet. An invoice needs at least one line with an amount." and Add line.
+- **Empty:** "No lines yet. An invoice needs at least one line with an amount." and Add line. Only "No lines yet." when the problem below says the rest.
 - **Below 40em:** each line is a group. Description on its own row; SKU and Qty; Unit price and Amount; a text button "Remove line 2".
   Show the hidden column labels.
 
@@ -210,15 +214,17 @@ passed, and there are no unsaved changes. Editing any field removes it at once. 
 
 ### Review bar
 
-The one persistent control. Sticky at the top of the sheet, 1px rules above and below, no shadow. It is at least 3.5rem high in every state,
-so the page does not jump when its button comes and goes. Static when the viewport is under 30em
+The one persistent control. Sticky at the top of the sheet, 1px rules above and below, no shadow. It has the same height in every state,
+so the page does not jump: two lines of text fit beside the buttons. In one column it also holds "Open original", so the document is always one
+press away; below 40em the buttons have their own row. Static when the viewport is under 30em
 high, so it never eats a zoomed screen.
 
 | State | Text | Actions |
 |---|---|---|
-| Problems | "2 problems to review" (octagon if any must be fixed, else diamond) | Go to problem / Next problem |
-| Clean | "All checks pass" (pass, tick) | none |
+| Problems | "2 problems to review" (octagon if any must be fixed, else diamond) | Go to problem / Next problem, Go to decision (text) |
+| Clean | "All checks pass" (pass, tick) | Go to decision (secondary) |
 | Unsaved | "1 unsaved change" + small "Checks are from the last save." | Save and check (primary), Discard |
+| Changed by somebody else, with unsaved values | "This invoice changed. Save is unavailable." | Save and check (unavailable: moves focus to the notice), Discard |
 | Saving | same text | "Saving..." |
 | Discard asked | "Discard 3 changes? This cannot be undone." | Keep editing, Discard changes |
 | Decided | "Approved by Dana Reyes, 3 Nov 2026, 09:20" (pen) | none |
@@ -229,12 +235,16 @@ A "problem" is one failed result, so three missing required fields are three pro
 
 - Failed results, directly under the bar: must-fix first, then needs-a-reason, each group in form order.
 - Item: icon; the field's label as a link; level in words ("Must fix" or "Needs a reason"); then the sentence in ink.
+  When its field was edited: graphite icon and "Edited, not checked yet".
+- The first three are shown, the rest in a closed `<details>`: "4 more problems". Go to problem still visits them all.
 - Then `<details>`: "9 checks passed", closed. Inside, one line per check with tick and name.
-- After a decision the summary is "Checks at the time of the decision", and it is open.
+- After a decision everything is in one open `<details>`, "Checks at the time of the decision": failed checks with a graphite icon and the word
+  "Failed", then the passed ones, in two columns from 40em. Nothing is red: there is nothing left to do.
 
 ### Status label
 
 Icon plus word, `--strong`, no background, no pill: Waiting, Reading, Needs review, Approved, Rejected.
+On Review, "Needs review" is graphite: the bar below it says what is wrong.
 
 ### Mode banner
 
@@ -368,7 +378,7 @@ invoice, so eyes move level between form and document. The decision comes after 
 **The form is on the left and first in the DOM.** Keyboard and screen reader users reach it without crossing the embedded PDF viewer, and
 visual order equals reading order.
 
-Wide (68.75em and up): `grid-template-columns: minmax(37rem, min(48%, 43rem)) minmax(0, 1fr)`, sheet then document. The page scrolls; the document pane is sticky and as high as
+Wide (68.75em and up): `grid-template-columns: minmax(37rem, min(50%, 45rem)) minmax(0, 1fr)`, sheet then document. The page scrolls; the document pane is sticky and as high as
 the window. No nested scroll areas except the PDF viewer itself.
 
 ```
@@ -376,16 +386,17 @@ Invoice review               Recorded mode. Samples replay stored responses. Not
 +--------------------------------------------------+ Original document     Open original
 | All invoices                                     | +---------------------------------+
 | Pebblewick Office Supplies Inc.  <!> Needs review| |                                 |
-| messy-photo.jpg . Hand-written sample response   | |                                 |
+| PB-20481 . messy-photo.jpg . Hand-written sample | |                                 |
 | Your name [Dana Reyes    ]                       | |                                 |
 |--------------------------------------------------| |       browser PDF viewer        |
-| <!> 1 problem to review          [Go to problem] | |       or <img>                  |
+| <!> 1 problem to review [Go to problem] Decision | |       or <img>                  |
 |--------------------------------------------------| |                                 |
 | <!> Total  Needs a reason                        | |                                 |
 |     The amounts add up to 170.64, but ...        | |                                 |
 | > 10 checks passed                               | |                                 |
 |                                                  | |                                 |
 | Invoice                                          | |                                 |
+| Read from the document. Compare each value ...   | |                                 |
 | Supplier in catalogue    Supplier name on doc.   | |                                 |
 | [Pebblewick ...     v]   [Pebblewick Office ...] | |                                 |
 | Tax ID on document  Invoice number  Currency     | |                                 |
@@ -416,18 +427,18 @@ Invoice review               Recorded mode. Samples replay stored responses. Not
 +--------------------------------------------------+
 ```
 
-360 px (one column; document last, "Open original" beside the title):
+360 px (one column; document last, "Open original" in the sticky bar):
 
 ```
-All invoices        Open original
+All invoices
 Pebblewick Office Supplies Inc.
-messy-photo.jpg . Hand-written ...
+PB-20481 . messy-photo.jpg . ...
 <!> Needs review
 Your name
 [Dana Reyes                     ]
 ---------------------------------
-<!> 1 problem to review
-[Go to problem]
+<!> 1 problem     Open original
+[Go to problem]  Go to decision
 ---------------------------------
 <!> Total  Needs a reason
     The amounts add up to 170.64, ...
@@ -455,10 +466,10 @@ Original document
 200% zoom of 1280 px (640 px wide): one column, but the wide field grid and the real line table remain:
 
 ```
-All invoices                                   Open original
+All invoices
 Pebblewick Office Supplies Inc.              <!> Needs review
 Your name [Dana Reyes   ]
-<!> 1 problem to review                       [Go to problem]
+<!> 1 problem to review   Open original [Go to problem] Go to decision
 Supplier in catalogue        Supplier name on document
 Tax ID on document   Invoice number   Currency
 SKU     Description                    Qty   Price     Amount
@@ -466,7 +477,7 @@ Decision / History / Original document
 ```
 
 Why the document goes last on one column: comparing by scrolling past a tall preview is slow in any order, and mobile browsers may not
-render a PDF inline. "Open original" opens a second tab, which is a faster way to switch. It is always near the title.
+render a PDF inline. "Open original" opens a second tab, which is a faster way to switch. It is in the sticky bar, or beside "All invoices" while the invoice is being read.
 
 Breakpoints are in `em`, so zoom and larger text trigger them: `width >= 68.75em` (two columns) and `width < 40em` (stacked fields and lines; 640 px keeps the grid). Below 40em, inputs
 are 1rem, so iOS does not zoom on focus.
@@ -482,6 +493,7 @@ are 1rem, so iOS does not zoom on focus.
 | Reading failed | Notice above the bar with the reason and "Try reading again", which goes away after the first save. Empty, editable form |
 | No recorded response | Recorded mode: same place, plain text, no red and no retry: nothing went wrong. Live mode: as Reading failed, because a new read can work |
 | Unsaved changes | Bar in Unsaved state. Approve and Reject unavailable |
+| Must-fix problems open | Below the buttons: "1 problem must be fixed before approval." Approve looks unavailable; pressing it goes to the first one. Reject stays available |
 | Save refused (server or network) | Notice above the bar. Typed values stay |
 | Changed since opened, unsaved values | Notice above the bar. Typed values stay. Save unavailable |
 | Changed since opened, nothing unsaved | Notice above the bar. The old values stay until "Show the current values", because a decision is about what was read. Pressing Approve or Reject moves to the notice. A decision, or a new read, by somebody else is shown at once |
@@ -496,7 +508,7 @@ No single-key shortcuts: they clash with screen readers and typing, and need a h
 
 - On load, focus is not moved. First stop: "Skip to problems" link (visible on focus), to the bar text.
 - **Go to problem** focuses the first failed field, in list order. The field scrolls to the middle of the window.
-- With two or more problems, a **Next problem** text button follows the message under each failed field: Tab, Enter, and you are at the next
+- With two or more problems, a **Next problem** text button follows the message, on its line, under each failed field: Tab, Enter, and you are at the next
   one. It wraps. The bar's button does the same from wherever focus was last.
 - Enter in any single-line field submits the form, which means Save and check. It never approves. The decision is outside that `<form>`.
 - Tab order is the visual order. The PDF viewer comes last, so nobody is trapped before the decision.
@@ -508,16 +520,19 @@ No single-key shortcuts: they clash with screen readers and typing, and need a h
 | Save refused by a field rule (422) | First refused field |
 | 409, or network error | The notice |
 | Discard confirmed | The bar text |
-| Approve refused: must-fix problems | First must-fix field |
+| Approve pressed or refused with must-fix problems | First must-fix field |
+| Go to decision | The Decision heading |
+| Save, Approve or Reject pressed when the invoice changed | The notice |
+| Show the current values | The bar text |
 | Approve refused: reason missing | Reason |
 | Approve refused: new problems | The notice |
 | Approve or Reject succeeds | The bar text, now "Approved by ..." |
 | Try reading again | The "being read" text |
-| Approve pressed while unavailable | Stays; the description is read again |
+| Approve pressed with unsaved changes | Stays; the description is read again |
 
 ### Screen reader
 
-- `<header>`, `<main>` with the form, `<aside aria-label="Original document">`. One `h1`; `h2` for Problems (visually hidden), Invoice, Lines,
+- `<header>`, `<main>` with the form, `<aside aria-label="Original document">`. One `h1`; `h2` for Checks (visually hidden), Invoice, Lines,
   Decision, History, Original document.
 - Page titles: "1 problem - Pebblewick PB-20481 - Invoice review"; "Inbox - Invoice review".
 - One polite live region per screen, for changes that do **not** move focus: upload results, status changes from polling, "1 unsaved change"
@@ -601,12 +616,14 @@ or "we". Angle brackets are values.
 | Case | Text |
 |---|---|
 | Name label and hint | Your name / Recorded with every change. This is a label, not a login. |
-| Name missing | Enter your name. |
+| Name missing | Enter your name. (Above the hint) |
+| Under the Invoice heading, until the decision | Read from the document by the model. Compare each value with the original. (Without "by the model" for a hand-written sample) |
 | Reason label and hint | Reason / Needed to reject, or to approve with open problems. |
 | Reason missing, approve | Write why you are approving with \<n\> open problems. |
 | Reason missing, reject | Write why you are rejecting this invoice. |
 | Must-fix problems remain | \<n\> problems must be fixed before approval. |
 | Unsaved | Save or discard your changes before deciding. |
+| Changed by somebody else | Show the current values before deciding. |
 | Decided without a reason | Approved. No reason was needed. |
 | Below the buttons | A decision is final. The invoice becomes read-only. |
 | Stale version | **This invoice changed since you opened it.** Your values are still on screen but not saved. **Open the latest version in a new tab** / **Discard mine and reload** |

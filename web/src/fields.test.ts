@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { CheckResult, Fields } from '../../server/src/schema.ts'
-import { countChanges, emptyLine, isStored, problemsOf, toSend, type Values, withLines, withValue } from './fields.ts'
+import { countChanges, emptyLine, isEdited, isStored, problemsOf, toSend, type Values, withLines, withValue } from './fields.ts'
 
 const line = (id: string, amount: string | null = '1.00') => ({ id, sku: null, description: null, quantity: '1', unitPrice: '1', amount })
 const values = (change: Partial<Fields> = {}): Values => ({
@@ -36,6 +36,9 @@ test('corrections: counted as the history does, and recognised once they are sto
   assert.equal(countChanges(saved, withValue(saved, 'supplierId', '2')), 1)
   assert.equal(countChanges(saved, withValue(saved, 'lines.b.amount', null)), 1)
   assert.equal(toSend(withValue(saved, 'supplierId', '2')).supplierId, 2)
+
+  assert.deepEqual(['total', 'lines', 'lines.a.amount', 'lines.b.amount', 'lines.b.sku', 'tax'].filter((path) => isEdited(saved, all, path)),
+    ['total', 'lines', 'lines.a.amount', 'lines.b.amount'])
 
   assert.equal(isStored(all, saved), false)
   assert.equal(isStored(all, withLines(all, [all.fields.lines[0]!, { ...added, id: 'from-the-server' }])), true)

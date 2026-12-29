@@ -77,6 +77,11 @@ export function withValue(values: Values, path: string, value: string | null): V
 }
 export const withLines = (values: Values, lines: Fields['lines']): Values => ({ ...values, fields: { ...values.fields, lines } })
 
+/** Its problem is from before the edit. "lines" is the whole table. */
+export const isEdited = (saved: Values, values: Values, path: string) => (path === 'lines'
+  ? JSON.stringify(values.fields.lines) !== JSON.stringify(saved.fields.lines)
+  : (valueAt(values, path) ?? null) !== (valueAt(saved, path) ?? null))
+
 /** As the history will count them: one for each changed value, and one for each line added or removed. */
 export function countChanges(before: Values, after: Values) {
   const missing = (from: Values, other: Values) =>

@@ -5,7 +5,7 @@ import type {
 import { request, type RequestError, usePolled } from './api.ts'
 import { DocumentPane, OpenOriginal } from './DocumentPane.tsx'
 import {
-  countChanges, emptyLine, isStored, labelOf, lineNumber, pathsOf, problemsOf, toSend, type Values, valuesOf, withLines, withValue,
+  countChanges, emptyLine, isEdited, isStored, labelOf, lineNumber, pathsOf, problemsOf, toSend, type Values, valuesOf, withLines, withValue,
 } from './fields.ts'
 import { FieldsForm, levels, ProblemText, Refusal } from './FieldsForm.tsx'
 import { failureText, History, originText } from './History.tsx'
@@ -52,32 +52,52 @@ function differs(shown: InvoiceDetail, latest: InvoiceDetail) {
   return shown.status === 'needs_review' && latest.status === 'needs_review' && (shown.version !== latest.version || failed(shown) !== failed(latest))
 }
 
-function Checks({ invoice, values, problems }: { invoice: InvoiceDetail; values: Values; problems: CheckResult[] }) {
-  const passed = invoice.checks.filter((check) => check.passed)
-  const decided = invoice.decidedAt !== null
+type ChecksProps = { invoice: InvoiceDetail; values: Values; problems: CheckResult[] }
+
+function Problems({ invoice, values, problems }: ChecksProps) {
+  return (
+    <ul>
+      {problems.map((problem) => {
+        const path = problem.field!
+        const past = invoice.decidedAt ? 'Failed' : isEdited(valuesOf(invoice), values, path) ? 'Edited, not checked yet' : null
+        return (
+          <li key={`${problem.check} ${path}`} className={past ? 'past' : problem.level}>
+            <Icon name={levels[problem.level].icon} />
+            <div>
+              <a href={`#${path}`} onClick={(event) => { event.preventDefault(); focusOn(path) }}>
+                {labelOf(path, lineNumber(values, path) || lineNumber(valuesOf(invoice), path))}
+              </a>{' '}
+              <span className="note">{past ?? levels[problem.level].label}</span>
+              <p><ProblemText problem={problem} /></p>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Checks({ problems, ...rest }: ChecksProps) {
+  const passed = rest.invoice.checks.filter((check) => check.passed)
+  const decided = rest.invoice.decidedAt !== null
+  const more = problems.slice(3)
   return (
     <section className="checks">
-      <h2 className="visually-hidden">Problems</h2>
-      {problems.length > 0 && (
-        <ul>
-          {problems.map((problem) => (
-            <li key={`${problem.check} ${problem.field}`} className={problem.level}>
-              <Icon name={levels[problem.level].icon} />
-              <div>
-                <a href={`#${problem.field}`} onClick={(event) => { event.preventDefault(); focusOn(problem.field!) }}>
-                  {labelOf(problem.field!, lineNumber(values, problem.field!) || lineNumber(valuesOf(invoice), problem.field!))}
-                </a>{' '}
-                <span className="note">{levels[problem.level].label}</span>
-                <p><ProblemText problem={problem} /></p>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <h2 className="visually-hidden">Checks</h2>
+      {!decided && problems.length > 0 && <Problems {...rest} problems={problems.slice(0, 3)} />}
+      {!decided && more.length > 0 && (
+        <details>
+          <summary>{count(more.length, 'more problem')}</summary>
+          <Problems {...rest} problems={more} />
+        </details>
       )}
-      {passed.length > 0 && (
+      {(decided || passed.length > 0) && (
         <details key={String(decided)} open={decided}>
           <summary>{decided ? 'Checks at the time of the decision' : `${count(passed.length, 'check')} passed`}</summary>
-          <ul>{passed.map(({ check }) => <li key={check} className="passed"><Icon name="done" /> <span>{checkNames[check]}</span></li>)}</ul>
+          {decided && problems.length > 0 && <Problems {...rest} problems={problems} />}
+          <ul className="passed-checks">
+            {passed.map(({ check }) => <li key={check} className="passed"><Icon name="done" /> <span>{checkNames[check]}</span></li>)}
+          </ul>
         </details>
       )}
     </section>
@@ -152,6 +172,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   const stale = draft ? latest.version !== invoice.version && busy !== 'save' : differs(invoice, latest)
   const problems = problemsOf(invoice.checks, values)
   const targets = [...new Set(problems.map(({ field }) => field!))]
+  const mustFix = problems.filter(({ level }) => level === 'blocking').length
   const decided = invoice.decidedAt !== null
   const reading = isBeingRead(invoice)
   const summary = summaryOf(invoice)
@@ -284,8 +305,9 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
       if (code === 'reason_required' && checks.some(({ check }) => !problems.some((problem) => problem.check === check))) {
         return setTrouble({ message: 'The problems of this invoice changed. Read them, then decide again.' })
       }
+      if (code === 'reason_required') setRefused({ reason: message })
       goal.current = code === 'reason_required' ? 'reason' : problemsOf(shown.checks, valuesOf(shown))[0]?.field ?? 'state'
-      return setRefused({ [code === 'reason_required' ? 'reason' : 'decision']: message })
+      return
     }
     if (!moved && code === 'already_approved') {
       if (now) setInvoice(now)
@@ -315,11 +337,15 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   }
 
   const actions: Record<Action, () => void> = {
-    save: () => { if (draft && !stale) void send('save', { version: invoice.version, reviewer, ...toSend(values) }) },
+    save: () => {
+      if (stale) focusOn('notice')
+      else if (draft) void send('save', { version: invoice.version, reviewer, ...toSend(values) })
+    },
     approve: () => {
       const seen = problems.map(({ check }) => check)
       if (draft) announce(undecidable)
       else if (stale) focusOn('notice')
+      else if (mustFix) focusOn(targets[0]!)
       else void send('approve', { version: invoice.version, reviewer, reason, seen })
     },
     reject: () => {
@@ -334,6 +360,8 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     },
   }
   const undecidable = 'Save or discard your changes before deciding.'
+  const wait = unsaved ? undecidable : stale ? 'Show the current values before deciding.' : null
+  const unapprovable = wait ?? (mustFix ? `${count(mustFix, 'problem')} must be fixed before approval.` : null)
   const goNext = (from: string) => focusOn(targets[(targets.indexOf(from) + 1) % targets.length]!)
 
   function notice() {
@@ -382,7 +410,9 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     if (draft) {
       return (
         <>
-          <p id="state" tabIndex={-1} className="by-person">{changes} <span className="note">Checks are from the last save.</span></p>
+          <p id="state" tabIndex={-1} className="by-person">
+            {stale ? 'This invoice changed. Save is unavailable.' : <>{changes} <span className="note">Checks are from the last save.</span></>}
+          </p>
           <div key="unsaved" className="buttons">
             <button type="submit" form="fields" className="button primary" aria-disabled={busy !== null || stale} aria-describedby={stale ? 'notice' : undefined}>
               {busy === 'save' ? 'Saving...' : 'Save and check'}
@@ -397,10 +427,15 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     return (
       <>
         <p id="state" tabIndex={-1} className={look.className}><Icon name={look.icon} /> {summary}</p>
-        {!decided && targets.length > 0 && (
-          <button type="button" className="button" onClick={() => goNext(last)}>
-            {targets.length > 1 && targets.includes(last) ? 'Next problem' : 'Go to problem'}
-          </button>
+        {!decided && (
+          <div key="saved" className="buttons">
+            {targets.length > 0 && (
+              <button type="button" className="button" onClick={() => goNext(last)}>
+                {targets.length > 1 && targets.includes(last) ? 'Next problem' : 'Go to problem'}
+              </button>
+            )}
+            <button type="button" className={targets.length ? 'text-button' : 'button'} onClick={() => focusOn('decision')}>Go to decision</button>
+          </div>
         )}
       </>
     )
@@ -423,12 +458,13 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
         {!reading && <a className="skip" href="#state" onClick={(event) => { event.preventDefault(); focusOn('state') }}>Skip to problems</a>}
         <div className="masthead">
           <a href="/">All invoices</a>
-          <OpenOriginal id={invoice.id} />
+          {reading && <OpenOriginal id={invoice.id} />}
           <h1>{!reading && supplier ? supplier : invoice.fileName}</h1>
           <p className="note">
-            {!reading && supplier && invoice.fileName}
-            {!reading && supplier && invoice.extractionMeta && ' · '}
-            {invoice.extractionMeta && originText(invoice.extractionMeta)}
+            {[
+              !reading && invoice.fields?.invoiceNumber, !reading && supplier && invoice.fileName,
+              invoice.extractionMeta && originText(invoice.extractionMeta),
+            ].filter(Boolean).join(' · ')}
           </p>
           <Status status={invoice.status} />
         </div>
@@ -440,8 +476,10 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
               aria-invalid={refused.reviewer ? true : undefined} aria-describedby="reviewer-problem reviewer-hint"
               onChange={(event) => { setReviewer(event.target.value); accept('reviewer') }}
             />
-            <p id="reviewer-hint" className="note">Recorded with every change. This is a label, not a login.</p>
-            <Refusal id="reviewer-problem" text={refused.reviewer} />
+            <div>
+              <Refusal id="reviewer-problem" text={refused.reviewer} />
+              <p id="reviewer-hint" className="note">Recorded with every change. This is a label, not a login.</p>
+            </div>
           </div>
         )}
         {!invoice.fields && !decided && !reading && (
@@ -459,7 +497,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
           <p id="state" tabIndex={-1} className="being-read">This invoice is being read. You can leave this page; it will be in the list.</p>
         ) : (
           <>
-            <div className="bar">{bar()}</div>
+            <div className="bar">{bar()}<OpenOriginal id={invoice.id} /></div>
             <Checks invoice={invoice} values={values} problems={problems} />
             <FieldsForm
               form={{
@@ -468,7 +506,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
               }}
             />
             <section className="decision">
-              <h2>Decision</h2>
+              <h2 id="decision" tabIndex={-1}>Decision</h2>
               {decided ? (
                 <p>{invoice.decisionReason ? `${statuses[invoice.status].label}. Reason: ${invoice.decisionReason}` : 'Approved. No reason was needed.'}</p>
               ) : (
@@ -483,16 +521,15 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
                     <Refusal id="reason-problem" text={refused.reason} />
                     <p id="reason-hint" className="note">Needed to reject, or to approve with open problems.</p>
                   </div>
-                  <Refusal id="decision-problem" text={refused.decision} />
                   <div className="buttons">
-                    <button type="button" className="button primary" aria-disabled={busy !== null || unsaved} aria-describedby="decision-note" onClick={actions.approve}>
+                    <button type="button" className="button primary" aria-disabled={busy !== null || unapprovable !== null} aria-describedby="decision-note" onClick={actions.approve}>
                       {busy === 'approve' ? 'Approving...' : 'Approve invoice'}
                     </button>
-                    <button type="button" className="button" aria-disabled={busy !== null || unsaved} aria-describedby="decision-note" onClick={actions.reject}>
+                    <button type="button" className="button" aria-disabled={busy !== null || wait !== null} aria-describedby="decision-note" onClick={actions.reject}>
                       {busy === 'reject' ? 'Rejecting...' : 'Reject invoice'}
                     </button>
                   </div>
-                  <p id="decision-note" className={unsaved ? '' : 'note'}>{unsaved ? undecidable : 'A decision is final. The invoice becomes read-only.'}</p>
+                  <p id="decision-note" className={unapprovable ? '' : 'note'}>{unapprovable ?? 'A decision is final. The invoice becomes read-only.'}</p>
                 </>
               )}
             </section>
