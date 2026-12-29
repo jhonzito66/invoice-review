@@ -183,15 +183,19 @@ output, so replay goes through the same stop-reason check, JSON parse and Zod pa
   one constant (Q1). Thinking stays at the model's default: it cannot be turned off on Opus 5.6, and it counts toward `max_tokens`.
 - The file goes as a base64 `document` (PDF) or `image` block, before a short text instruction.
 - Before the paid call, `messages.countTokens` refuses anything above 60,000 input tokens, which also bounds page count.
-- Client timeouts: 90 s for the read and 15 s for the count, with no SDK retries, so three worker attempts never make more than three
-  paid calls and one attempt always fits in the 5-minute lease.
+- Client timeouts: 240 s for the read, because compiling a new schema alone can take 180 s, and 15 s for the count. There are no SDK
+  retries, so three worker attempts never make more than three paid calls and one attempt always fits in the 5-minute lease.
+- The address is fixed to `https://api.anthropic.com`: `ANTHROPIC_BASE_URL` cannot send the key and the document elsewhere.
 
 | Outcome | Action |
 |---|---|
 | `end_turn` and schema valid | Save |
-| `max_tokens`, `schema_enforcement_failed`, invalid JSON or schema | Discard, retry with delay, 3 attempts in total |
-| 429, 5xx, network, timeout | Retry with delay, 3 attempts in total |
-| `refusal`, other 4xx, too many tokens, no stored response | Straight to manual entry |
+| `schema_enforcement_failed`, invalid JSON or schema | Discard, retry with delay, 3 attempts in total |
+| 408, 409, 429, 5xx, network, timeout | Retry with delay, 3 attempts in total, unless the response says `x-should-retry: false` |
+| `max_tokens` | Discard, straight to manual entry: the same request would be cut off, and billed, again |
+| `refusal`, 429 for a spend limit, other 4xx, too many tokens, no stored response | Straight to manual entry |
+
+A 400 has its own code, because it often means a protected or damaged file.
 
 Server-side refusal fallback to another model is deliberately not used: a refused invoice goes to a person, which is this
 product's normal path.

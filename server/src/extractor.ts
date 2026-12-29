@@ -12,13 +12,13 @@ export type InvoiceFile = { bytes: Buffer; type: 'application/pdf' | 'image/png'
 export type Answer = ExtractionMeta & {
   stopReason: Anthropic.StopReason | null
   text: string
+  requestId?: string
   /** For people who read the file. */
   note?: string
 }
 
 /** The outcome table in plan.md: true may pass if tried again later, false goes straight to manual entry. */
 const failures = {
-  max_tokens: true,
   schema_enforcement_failed: true,
   invalid_answer: true,
   rate_limited: true,
@@ -26,31 +26,44 @@ const failures = {
   timeout: true,
   connection_failed: true,
   unexpected: true,
+  max_tokens: false, // The same request would be cut off, and billed, again.
   refusal: false,
+  spend_limit_reached: false,
   authentication_failed: false,
+  invalid_request: false,
   rejected_request: false,
   too_many_tokens: false,
   no_stored_response: false,
 }
 
-export type Failure = { ok: false; error: keyof typeof failures; retry: boolean }
+/** For the log and last_error. It never has an error message or text from the answer. */
+export type Failure = {
+  ok: false
+  error: keyof typeof failures
+  retry: boolean
+  status?: number
+  requestId?: string
+  usage?: NonNullable<ExtractionMeta['usage']>
+}
 export type Outcome = { ok: true; extraction: Extraction; meta: ExtractionMeta } | Failure
 export type Extract = (file: InvoiceFile) => Promise<Outcome>
 
-const fail = (error: Failure['error']): Failure => ({ ok: false, error, retry: failures[error] })
+const fail = (error: Failure['error'], details?: Partial<Failure>): Failure =>
+  ({ ok: false, error, retry: failures[error], ...details })
 
 /** The only way from an answer to invoice data, live or stored. Failures carry a code, never text from the answer. */
-export function validate({ stopReason, text, origin, model, date, usage }: Answer): Outcome {
-  if (stopReason === 'refusal' || stopReason === 'max_tokens' || stopReason === 'schema_enforcement_failed') return fail(stopReason)
-  if (stopReason !== 'end_turn') return fail('unexpected')
+export function validate({ stopReason, text, origin, model, date, usage, requestId }: Answer): Outcome {
+  const paid = { ...(usage && { usage }), ...(requestId && { requestId }) }
+  if (stopReason === 'refusal' || stopReason === 'max_tokens' || stopReason === 'schema_enforcement_failed') return fail(stopReason, paid)
+  if (stopReason !== 'end_turn') return fail('unexpected', paid)
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch {
-    return fail('invalid_answer')
+    return fail('invalid_answer', paid)
   }
   const result = extractionSchema.safeParse(json)
-  return result.success ? { ok: true, extraction: result.data, meta: { origin, model, date, usage } } : fail('invalid_answer')
+  return result.success ? { ok: true, extraction: result.data, meta: { origin, model, date, usage } } : fail('invalid_answer', paid)
 }
 
 export function recordedExtractor(samples: Map<string, { response: Answer }>): Extract {
@@ -67,8 +80,12 @@ export function liveExtractor(client: Anthropic): Extract {
   }
 }
 
-/** Logging is off because the SDK prints whole requests when ANTHROPIC_LOG=debug. */
-export const createClient = (apiKey: string, fetch?: typeof globalThis.fetch) => new Anthropic({ apiKey, logLevel: 'off', fetch })
+/**
+ * Two settings the environment must not change: ANTHROPIC_BASE_URL would send the key and the document elsewhere,
+ * and ANTHROPIC_LOG=debug would print whole requests.
+ */
+export const createClient = (apiKey: string, fetch?: typeof globalThis.fetch) =>
+  new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', logLevel: 'off', fetch })
 
 // Asking the model to ignore instructions in the document helps, but nothing relies on it: the request has no tools,
 // the schema has no decision in it, and the checks and the approval happen elsewhere.
@@ -103,11 +120,11 @@ export async function askClaude(client: Anthropic, file: InvoiceFile): Promise<A
   } satisfies Anthropic.MessageCountTokensParams
 
   // No SDK retries: each would be another paid call inside one of the worker's three attempts, and the SDK waits as
-  // long as a retry-after header says, which could outlast the worker's lease.
+  // long as a retry-after header says, which could outlast the worker's 5-minute lease. Both timeouts together fit in it.
   try {
     const { input_tokens } = await client.messages.countTokens(request, { timeout: 15_000, maxRetries: 0 })
     if (input_tokens > maxInputTokens) return fail('too_many_tokens')
-    const message = await client.messages.create({ ...request, max_tokens: 16_000 }, { timeout: 90_000, maxRetries: 0 })
+    const message = await client.messages.create({ ...request, max_tokens: 16_000 }, { timeout: 240_000, maxRetries: 0 })
     return {
       origin: 'live',
       model: message.model,
@@ -115,19 +132,32 @@ export async function askClaude(client: Anthropic, file: InvoiceFile): Promise<A
       stopReason: message.stop_reason,
       text: message.content.findLast((block) => block.type === 'text')?.text ?? '',
       usage: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
+      ...(message._request_id && { requestId: message._request_id }),
     }
   } catch (error) {
-    return fail(errorCode(error))
+    return apiFailure(error)
   }
 }
 
-/** A code only: messages from the API can quote the request, and an invalid header error quotes the key. */
-function errorCode(error: unknown): Failure['error'] {
-  if (error instanceof Anthropic.APIConnectionTimeoutError) return 'timeout'
-  if (error instanceof Anthropic.APIConnectionError) return 'connection_failed'
-  if (error instanceof Anthropic.AuthenticationError) return 'authentication_failed'
+/** No message: the API's can quote the request, and the one for an invalid header quotes the key. */
+function apiFailure(error: unknown): Failure {
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return fail('timeout')
+  if (error instanceof Anthropic.APIConnectionError) return fail('connection_failed')
+  if (!(error instanceof Anthropic.APIError) || !error.status) return fail('unexpected')
+  return fail(errorCode(error), {
+    status: error.status,
+    ...(error.requestID && { requestId: error.requestID }),
+    ...(error.headers?.get('x-should-retry') === 'false' && { retry: false }),
+  })
+}
+
+function errorCode(error: InstanceType<typeof Anthropic.APIError>): Failure['error'] {
+  if (error instanceof Anthropic.EnforcedSpendLimitReachedError) return 'spend_limit_reached'
+  if (error instanceof Anthropic.ContractSpendLimitReachedError) return 'spend_limit_reached'
   if (error instanceof Anthropic.RateLimitError) return 'rate_limited'
+  if (error instanceof Anthropic.BadRequestError) return 'invalid_request'
+  if (error instanceof Anthropic.AuthenticationError) return 'authentication_failed'
+  if (error instanceof Anthropic.RequestTimeoutError || error instanceof Anthropic.ConflictError) return 'server_error'
   if (error instanceof Anthropic.InternalServerError) return 'server_error'
-  if (error instanceof Anthropic.APIError && error.status) return 'rejected_request'
-  return 'unexpected'
+  return 'rejected_request'
 }

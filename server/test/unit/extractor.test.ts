@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Socket } from 'node:net'
-import { mock, test } from 'node:test'
+import { mock, test, type TestContext } from 'node:test'
 import { type Answer, askClaude, createClient, type InvoiceFile, liveExtractor, model, recordedExtractor, validate } from '../../src/extractor.ts'
 import { loadSamples, sha256 } from '../../src/samples.ts'
 
@@ -21,20 +21,27 @@ const validText = JSON.stringify(valid)
 type Reply = (signal: AbortSignal) => Response | Promise<Response>
 const json = (body: unknown, status = 200, headers = {}): Reply => () => Response.json(body, { status, headers })
 const counted = (input_tokens: number) => json({ input_tokens })
-const httpError = (status: number, headers = {}) =>
-  json({ type: 'error', error: { type: 'some_error', message: 'SECRET-DOCUMENT' } }, status, headers)
+const httpError = (status: number, headers = {}, error_code?: string) =>
+  json({ type: 'error', error: { type: 'some_error', message: 'SECRET-DOCUMENT', details: { error_code } } },
+    status, { 'request-id': 'req_error', ...headers })
 const message = (text: string, stop_reason = 'end_turn') => json({
-  id: 'msg_1', type: 'message', role: 'assistant', model, stop_reason, stop_sequence: null,
-  content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text, citations: null }],
+  id: 'msg_1', type: 'message', role: 'assistant', model: 'model-that-answered', stop_reason, stop_sequence: null,
+  content: [
+    { type: 'thinking', thinking: '', signature: 'x' },
+    { type: 'text', text: 'Only the last text block counts.', citations: null },
+    { type: 'text', text, citations: null },
+  ],
   usage: { input_tokens: 2500, output_tokens: 700 },
-})
+}, 200, { 'request-id': 'req_answer' })
+/** What a failure keeps from an answer that was paid for. */
+const paid = { usage: { inputTokens: 2500, outputTokens: 700 }, requestId: 'req_answer' }
 
 /** The real SDK with a fake server: one reply per request, in order. A request too many fails the test. */
 function fake(...replies: Reply[]) {
-  const requests: { path: string; body: any }[] = []
+  const requests: { url: string; body: any }[] = []
   let unexpected = 0
   const client = createClient('test-key', async (url, init) => {
-    requests.push({ path: new URL(url as string).pathname, body: JSON.parse(init!.body as string) })
+    requests.push({ url: url as string, body: JSON.parse(init!.body as string) })
     const reply = replies.shift()
     if (!reply) unexpected++
     return reply ? reply(init!.signal!) : httpError(500)(init!.signal!)
@@ -54,11 +61,13 @@ test('a valid live answer becomes invoice data', async (t) => {
   assert.deepEqual(await extract(pdf), {
     ok: true,
     extraction: valid,
-    meta: { origin: 'live', model, date: '2026-12-29', usage: { inputTokens: 2500, outputTokens: 700 } },
+    meta: { origin: 'live', model: 'model-that-answered', date: '2026-12-29', usage: { inputTokens: 2500, outputTokens: 700 } },
   })
   done()
-  assert.deepEqual(requests.map(({ path }) => path), ['/v1/messages/count_tokens', '/v1/messages'])
+  assert.deepEqual(requests.map(({ url }) => url),
+    ['https://api.anthropic.com/v1/messages/count_tokens', 'https://api.anthropic.com/v1/messages'])
   const [count, create] = requests.map(({ body }) => body)
+  assert.equal(count.model, model)
   assert.deepEqual(create, { ...count, max_tokens: 16_000 }, 'what is counted is what is sent')
   // Everything the model gets. There is no "tools" key, so it cannot act, whatever the document says.
   assert.deepEqual(Object.keys(count).sort(), ['messages', 'model', 'output_config', 'system'])
@@ -89,14 +98,14 @@ test('a document over the token limit never reaches the paid call', async () => 
 test('the stop reason decides before any parsing, so a complete answer does not help', async () => {
   const table = [
     ['refusal', 'refusal', false],
-    ['max_tokens', 'max_tokens', true],
+    ['max_tokens', 'max_tokens', false],
     ['schema_enforcement_failed', 'schema_enforcement_failed', true],
     ['tool_use', 'unexpected', true],
     ['added_later', 'unexpected', true],
   ] as const
   for (const [stopReason, error, retry] of table) {
     const { extract, done } = fake(counted(1), message(validText, stopReason))
-    assert.deepEqual(await extract(pdf), { ok: false, error, retry }, stopReason)
+    assert.deepEqual(await extract(pdf), { ok: false, error, retry, ...paid }, stopReason)
     done()
     assert.deepEqual(validate({ ...byName.clean!.response, stopReason: stopReason as Answer['stopReason'] }), { ok: false, error, retry })
   }
@@ -118,7 +127,7 @@ test('an answer that breaks the schema gives the same failure live and stored', 
   for (const [name, text] of Object.entries(invalidTexts)) {
     const failure = { ok: false, error: 'invalid_answer', retry: true }
     const { extract, done } = fake(counted(1), message(text))
-    assert.deepEqual(await extract(pdf), failure, name)
+    assert.deepEqual(await extract(pdf), { ...failure, ...paid }, name)
     done()
     const response: Answer = { ...byName.clean!.response, stopReason: 'end_turn', text }
     const stored = new Map([[sha256(pdf.bytes), { response }]])
@@ -128,15 +137,18 @@ test('an answer that breaks the schema gives the same failure live and stored', 
 
 test('an answer without a text block is invalid', async () => {
   const { extract } = fake(counted(1), json({ model, content: [], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 0 } }))
-  assert.deepEqual(await extract(pdf), { ok: false, error: 'invalid_answer', retry: true })
+  assert.deepEqual(await extract(pdf), { ok: false, error: 'invalid_answer', retry: true, usage: { inputTokens: 1, outputTokens: 0 } })
 })
 
 test('each API error has its outcome, and the SDK never retries by itself', async () => {
   const table = [
-    [400, 'rejected_request', false],
+    [400, 'invalid_request', false],
     [401, 'authentication_failed', false],
+    [402, 'rejected_request', false],
     [403, 'rejected_request', false],
     [404, 'rejected_request', false],
+    [408, 'server_error', true],
+    [409, 'server_error', true],
     [413, 'rejected_request', false],
     [429, 'rate_limited', true],
     [500, 'server_error', true],
@@ -145,9 +157,24 @@ test('each API error has its outcome, and the SDK never retries by itself', asyn
   for (const [status, error, retry] of table) {
     for (const before of [[], [counted(1)]]) {
       const { extract, done } = fake(...before, httpError(status, { 'x-should-retry': 'true', 'retry-after': '0.001' }))
-      assert.deepEqual(await extract(pdf), { ok: false, error, retry }, `${status} after ${before.length} calls`)
+      assert.deepEqual(await extract(pdf), { ok: false, error, retry, status, requestId: 'req_error' }, `${status} after ${before.length} calls`)
       done()
+      const final = await fake(...before, httpError(status, { 'x-should-retry': 'false' })).extract(pdf)
+      assert.deepEqual(final, { ok: false, error, retry: false, status, requestId: 'req_error' }, `${status}, not to be retried`)
     }
+  }
+})
+
+test('a spent budget goes to manual entry, other causes of a 429 are tried again', async () => {
+  const table = [
+    ['enforced_spend_limit_reached', 'spend_limit_reached', false],
+    ['contract_spend_limit_reached', 'spend_limit_reached', false],
+    ['schema_compilation_rate_limit_exceeded', 'rate_limited', true],
+    ['added_later', 'rate_limited', true],
+  ] as const
+  for (const [code, error, retry] of table) {
+    const { extract } = fake(counted(1), httpError(429, {}, code))
+    assert.deepEqual(await extract(pdf), { ok: false, error, retry, status: 429, requestId: 'req_error' }, code)
   }
 })
 
@@ -160,29 +187,42 @@ test('a failed connection and an unreadable response are tried again later', asy
   garbled.done()
 })
 
-test('the count times out after 15 seconds and the read after 90, with no second try', { timeout: 5000 }, async (t) => {
+test('the count times out after 15 seconds and the read after 240, with no second try', { timeout: 5000 }, async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const silentFor = (ms: number): Reply => (signal) => new Promise((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason))
-    t.mock.timers.tick(ms - 1)
-    assert.ok(!signal.aborted, 'too early')
-    t.mock.timers.tick(1)
-    assert.ok(signal.aborted, 'too late')
-  })
-  for (const replies of [[silentFor(15_000)], [counted(1), silentFor(90_000)]]) {
+  const waited: number[] = []
+  const silent: Reply = (signal) => {
+    let seconds = 0
+    for (; !signal.aborted && seconds < 600; seconds++) t.mock.timers.tick(1000)
+    waited.push(seconds)
+    return Promise.reject(signal.reason)
+  }
+  for (const replies of [[silent], [counted(1), silent]]) {
     const { extract, done } = fake(...replies)
     assert.deepEqual(await extract(pdf), { ok: false, error: 'timeout', retry: true })
     done()
   }
+  assert.deepEqual(waited, [15, 240])
+})
+
+/** Sets a variable for one test. */
+function setEnv(t: TestContext, name: string, value: string) {
+  const before = process.env[name]
+  process.env[name] = value
+  t.after(() => {
+    if (before === undefined) delete process.env[name]
+    else process.env[name] = before
+  })
+}
+
+test('the environment cannot send the key and the document to another address', async (t) => {
+  setEnv(t, 'ANTHROPIC_BASE_URL', 'https://elsewhere.test')
+  const { extract, requests } = fake(counted(1), message(validText))
+  await extract(pdf)
+  assert.deepEqual(requests.map(({ url }) => new URL(url).origin), ['https://api.anthropic.com', 'https://api.anthropic.com'])
 })
 
 test('nothing is logged, even when the environment asks the SDK for debug logs', async (t) => {
-  const before = process.env.ANTHROPIC_LOG
-  process.env.ANTHROPIC_LOG = 'debug'
-  t.after(() => {
-    if (before === undefined) delete process.env.ANTHROPIC_LOG
-    else process.env.ANTHROPIC_LOG = before
-  })
+  setEnv(t, 'ANTHROPIC_LOG', 'debug')
   const logs = (['log', 'debug', 'info', 'warn', 'error'] as const).map((method) => t.mock.method(console, method, () => undefined))
   await fake(counted(1), message(validText)).extract(pdf)
   await fake(counted(1), message('{"SECRET')).extract(pdf)

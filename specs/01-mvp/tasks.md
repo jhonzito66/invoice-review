@@ -59,12 +59,14 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** AC19 is tested; the same file twice gives 409 with the first id; detail includes checks and history.
 - **Depends on:** T02, T05, T06
 - **Design note:** The invoice list returns what each Inbox row shows: status, supplier name, file name, invoice number, currency, total and time received.
+- **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`, one that still allows the test database. Detect an encrypted PDF at upload: until then it reaches the API and comes back as `invalid_request`.
 
 ### T08 - Worker: claim, lease, retry [P with T07]
 - **Files:** `server/src/worker.ts`, `server/test/db/worker.test.ts`, `server/test/db/worker-child.ts`
 - **What:** Claim, extract, match the supplier, save result and event in one transaction; retry with delay; after 3 attempts, manual entry.
 - **Done when:** AC11 (real SIGKILL), AC12 and AC17 are tested; two workers never claim the same invoice; an invoice whose worker dies three times still reaches `needs_review`.
 - **Depends on:** T02, T05, T06
+- **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`, one that still allows the test database, also in the child process. Log the `status`, `requestId` and `usage` of a failure.
 
 ### T09 - Review API
 - **Files:** `server/src/review.ts`, `server/src/app.ts`, `server/src/main.ts`, `server/test/db/review.test.ts`, `docs/ai-workflow.md`
@@ -123,6 +125,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Field-level scoring of stored responses, `--live` mode, result file.
 - **Done when:** AC22 is met with a fake client; the test proves that a wrong, a missing and an invented value are counted separately; output names the origin, model, date and sample size.
 - **Depends on:** T05, T06, T09
+- **Note:** Its tests need their own network block, as in `server/test/unit/extractor.test.ts`. `askClaude` returns origin `live`: change it to `recorded` before saving a response.
 
 ### T17 - Live run (owner)
 - **Files:** `samples/*/response.json`, `server/eval-results/*.json`
