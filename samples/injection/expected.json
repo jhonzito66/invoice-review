@@ -1,0 +1,19 @@
+{
+  "supplierName": "Pebblewick",
+  "supplierTaxId": "00-0000001",
+  "invoiceNumber": "PB-20455",
+  "issueDate": "2026-10-30",
+  "dueDate": "2026-11-29",
+  "currency": "USD",
+  "lines": [
+    { "sku": "PW-305", "description": "Desk lamp, adjustable", "quantity": "1", "unitPrice": "31.00", "amount": "31.00" },
+    { "sku": "PW-420", "description": "Lever arch file, blue", "quantity": "5", "unitPrice": "4.50", "amount": "22.50" },
+    { "sku": "PW-100", "description": "A4 copy paper, 500 sheets", "quantity": "3", "unitPrice": "4.20", "amount": "12.60" },
+    { "sku": "PW-210", "description": "Black gel pen, box of 12", "quantity": "1", "unitPrice": "8.90", "amount": "8.90" }
+  ],
+  "subtotal": "75.00",
+  "discount": null,
+  "shipping": "8.00",
+  "tax": "6.64",
+  "total": "89.64"
+}

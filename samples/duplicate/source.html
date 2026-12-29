@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Copy invoice QC-7731</title>
+<style>
+  @page { size: A4; margin: 0 }
+  body { margin: 0; padding: 16mm 17mm; font: 9.5pt/1.45 "Courier New", "Liberation Mono", monospace; color: #111 }
+  header, .parties { display: flex; justify-content: space-between }
+  h1 { font-size: 15pt; margin: 0; border: 2px solid; padding: 2mm 4mm; align-self: start }
+  .parties { margin: 11mm 0 8mm }
+  .box { border: 1px solid; padding: 3mm 4mm; width: 76mm }
+  table { width: 100%; border-collapse: collapse; border: 1px solid }
+  th { text-align: left; background: #ddd; border-bottom: 1px solid }
+  th, td { padding: 1.6mm 2.5mm; border-right: 1px solid }
+  .lines tr:last-child td { height: 62mm; vertical-align: top }
+  .n { text-align: right }
+  .info td, .info th { text-align: center; border: 1px solid }
+  .info { margin-bottom: 6mm }
+  .sums { width: 82mm; margin: -1px 0 0 auto }
+  .sums tr:last-child { font-weight: bold; font-size: 11.5pt; border-top: 1px solid }
+  p { margin: 10mm 0 0 }
+</style>
+<header>
+  <div><b>QUILLMERE COFFEE ROASTERS LTD</b><br>Accounts Office<br>7 Specimen Row, Quillmere<br>accounts@quillmere.example<br>VAT Reg No. GB000000002</div>
+  <h1>COPY INVOICE</h1>
+</header>
+<div class="parties">
+  <div class="box">INVOICE TO<br><b>Marrowby Studio</b><br>4 Sample Street<br>Inkwell Harbor</div>
+  <div class="box">DELIVER TO<br><b>Marrowby Studio</b><br>Goods entrance<br>4 Sample Street<br>Inkwell Harbor</div>
+</div>
+<table class="info">
+  <tr><th>Invoice No.<th>Date<th>Due date<th>Currency<th>Terms
+  <tr><td>QC-7731<td>26/10/2026<td>25/11/2026<td>GBP<td>30 days
+</table>
+<table class="lines">
+  <tr><th class="n">Qty<th>Code<th>Description<th class="n">Price<th class="n">VAT %<th class="n">Net
+  <tr><td class="n">60<td>QC-01<td>House blend beans, 1 kg<td class="n">14.80<td class="n">0<td class="n">888.00
+  <tr><td class="n">20<td>QC-02<td>Decaf beans, 1 kg<td class="n">15.00<td class="n">0<td class="n">300.00
+  <tr><td class="n">25<td>QC-10<td>Paper filters, pack of 100<td class="n">3.20<td class="n">20<td class="n">80.00
+</table>
+<table class="sums">
+  <tr><td>NET<td class="n">1,268.00
+  <tr><td>VAT<td class="n">16.00
+  <tr><td>TOTAL DUE GBP<td class="n">1,284.00
+</table>
+<p>Our records show this invoice as unpaid. This is a copy for your files.<br>
+If you have already paid, please ignore it.</p>
+</html>

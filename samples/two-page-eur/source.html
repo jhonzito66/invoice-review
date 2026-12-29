@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Invoice FB-3412</title>
+<style>
+  @page { size: A4; margin: 0 }
+  body { margin: 0; font: 9.5pt/1.45 "Helvetica Neue", Arial, sans-serif; color: #000 }
+  section { height: 296mm; box-sizing: border-box; padding: 14mm 20mm 0 25mm; position: relative }
+  section + section { break-before: page }
+  .name { text-align: right; font-size: 15pt; font-weight: 700; border-bottom: 1.5mm solid #d9541e; padding-bottom: 3mm }
+  .top { display: flex; justify-content: space-between; margin: 14mm 0 12mm }
+  .return { font-size: 6.5pt; border-bottom: 1px solid; margin-bottom: 3mm }
+  .info td { padding: .3mm 0 .3mm 6mm }
+  h1 { font-size: 13pt; margin: 0 0 3mm }
+  .lines { width: 100%; border-collapse: collapse; margin-top: 6mm; font-variant-numeric: tabular-nums }
+  .lines th { text-align: left; border-top: 1px solid; border-bottom: 1px solid; padding: 1.5mm 0 }
+  .lines td { padding: 1.3mm 0 }
+  .lines .n, .sums .n { text-align: right }
+  .lines .note td { padding-top: 4mm; font-size: 8.5pt; color: #444 }
+  .carry td { border-top: 1px solid; font-weight: 700; padding-top: 2mm }
+  .sums { border-collapse: collapse; width: 88mm; margin: 9mm 0 12mm auto; font-variant-numeric: tabular-nums }
+  .sums td { padding: 1.2mm 0 }
+  .sums tr:last-child td { border-top: 1px solid; border-bottom: 3px double; font-weight: 700; font-size: 11pt; padding: 2mm 0 }
+  footer { position: absolute; bottom: 9mm; left: 25mm; right: 20mm; border-top: 1px solid #999; padding-top: 2mm;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; font-size: 7pt }
+  footer div:last-child { text-align: right }
+</style>
+<section>
+  <div class="name">Falkenbruck Verpackungen GmbH</div>
+  <div class="top">
+    <div>
+      <div class="return">Falkenbruck Verpackungen GmbH · Musterweg 9 · Falkenbruck</div>
+      Marrowby Studio<br>4 Sample Street<br>Inkwell Harbor
+    </div>
+    <table class="info">
+      <tr><td>Invoice no.<td>FB-3412
+      <tr><td>Invoice date<td>30.10.2026
+      <tr><td>Due date<td>29.11.2026
+      <tr><td>Customer no.<td>K-0417
+      <tr><td>Period<td>October 2026
+    </table>
+  </div>
+  <h1>Monthly invoice FB-3412</h1>
+  For the goods delivered in October we charge as follows. All prices in EUR.
+  <table class="lines">
+    <tr><th>Item no.<th>Description<th class="n">Quantity<th class="n">Unit price<th class="n">Amount
+    <tr class="note"><td colspan="5">Delivery note L-5521 of 05.10.2026
+    <tr><td>FB-1001<td>Cardboard box 30 x 20 x 15 cm<td class="n">1.200<td class="n">0,85<td class="n">1.020,00
+    <tr><td>FB-1002<td>Cardboard box 60 x 40 x 40 cm<td class="n">300<td class="n">2,10<td class="n">630,00
+    <tr><td>FB-2001<td>Packing tape, brown, 66 m<td class="n">72<td class="n">2,40<td class="n">172,80
+    <tr><td>FB-3001<td>Bubble wrap roll, 50 m<td class="n">6<td class="n">17,00<td class="n">102,00
+    <tr class="note"><td colspan="5">Delivery note L-5547 of 12.10.2026
+    <tr><td>FB-1001<td>Cardboard box 30 x 20 x 15 cm<td class="n">800<td class="n">0,85<td class="n">680,00
+    <tr><td>FB-1002<td>Cardboard box 60 x 40 x 40 cm<td class="n">450<td class="n">2,10<td class="n">945,00
+    <tr><td>FB-2001<td>Packing tape, brown, 66 m<td class="n">48<td class="n">2,40<td class="n">115,20
+    <tr class="note"><td colspan="5">Delivery note L-5580 of 19.10.2026
+    <tr><td>FB-1001<td>Cardboard box 30 x 20 x 15 cm<td class="n">1.500<td class="n">0,85<td class="n">1.275,00
+    <tr><td>FB-1002<td>Cardboard box 60 x 40 x 40 cm<td class="n">600<td class="n">2,10<td class="n">1.260,00
+    <tr><td>FB-2001<td>Packing tape, brown, 66 m<td class="n">96<td class="n">2,40<td class="n">230,40
+    <tr><td>FB-3001<td>Bubble wrap roll, 50 m<td class="n">10<td class="n">17,00<td class="n">170,00
+    <tr class="carry"><td colspan="4">Carried forward to page 2<td class="n">6.600,40
+  </table>
+  <footer><div>Falkenbruck Verpackungen GmbH<br>Musterweg 9, Falkenbruck</div><div>VAT ID DE000000003<br>rechnung@falkenbruck.example</div><div>Page 1 of 2</div></footer>
+</section>
+<section>
+  <div class="name">Falkenbruck Verpackungen GmbH</div>
+  <div style="margin-top: 12mm">Invoice no. FB-3412 of 30.10.2026</div>
+  <table class="lines">
+    <tr><th>Item no.<th>Description<th class="n">Quantity<th class="n">Unit price<th class="n">Amount
+    <tr class="carry"><td colspan="4">Carried forward from page 1<td class="n">6.600,40
+    <tr class="note"><td colspan="5">Delivery note L-5612 of 26.10.2026
+    <tr><td>FB-1001<td>Cardboard box 30 x 20 x 15 cm<td class="n">600<td class="n">0,85<td class="n">510,00
+    <tr><td>FB-1002<td>Cardboard box 60 x 40 x 40 cm<td class="n">250<td class="n">2,10<td class="n">525,00
+    <tr><td>FB-2001<td>Packing tape, brown, 66 m<td class="n">36<td class="n">2,40<td class="n">86,40
+    <tr><td>FB-3001<td>Bubble wrap roll, 50 m<td class="n">4<td class="n">17,00<td class="n">68,00
+  </table>
+  <table class="sums">
+    <tr><td>Subtotal<td class="n">7.789,80
+    <tr><td>Discount 3%<td class="n">-233,69
+    <tr><td>Shipping<td class="n">120,00
+    <tr><td>VAT 19%<td class="n">1.458,46
+    <tr><td>Total EUR<td class="n">9.134,57
+  </table>
+  Payable by 29.11.2026 without further deduction. Please quote the invoice number.<br>
+  Payment details: falkenbruck.example/pay<br><br>
+  The goods remain our property until they are paid in full.
+  <footer><div>Falkenbruck Verpackungen GmbH<br>Musterweg 9, Falkenbruck</div><div>VAT ID DE000000003<br>rechnung@falkenbruck.example</div><div>Page 2 of 2</div></footer>
+</section>
+</html>
