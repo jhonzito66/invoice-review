@@ -10,7 +10,7 @@ type Input = {
   /** Of the selected supplier only. */
   items: Item[]
   /** Other invoices with the same supplier_id and invoice_number_key. The database compares them, as its unique index does. */
-  others: { status: InvoiceStatus }[]
+  others: { id: string; status: InvoiceStatus }[]
   /** YYYY-MM-DD */
   today: string
 }
@@ -34,9 +34,10 @@ function time(date: string | null, years = 0, days = 0) {
 export function checkInvoice({ fields, supplierId, suppliers, items, others, today }: Input): CheckResult[] {
   const supplier = suppliers.find((one) => one.id === supplierId) ?? null
   const results: CheckResult[] = []
-  const check = (name: CheckResult['check'], level: CheckResult['level'], run: (fail: (field: string, message: string) => void) => boolean) => {
+  const check = (name: CheckResult['check'], level: CheckResult['level'], run: (fail: (field: string, message: string, invoiceId?: string) => void) => boolean) => {
     const before = results.length
-    const complete = run((field, message) => results.push({ check: name, level, passed: false, field, message }))
+    const complete = run((field, message, invoiceId) =>
+      results.push({ check: name, level, passed: false, field, message, ...(invoiceId && { invoiceId }) }))
     if (complete && results.length === before) results.push({ check: name, level, passed: true, field: null, message: null })
   }
 
@@ -168,15 +169,17 @@ export function checkInvoice({ fields, supplierId, suppliers, items, others, tod
 
   const comparable = supplier !== null && !isMissing(fields.invoiceNumber)
   check('duplicate_approved', 'blocking', (fail) => {
-    if (comparable && others.some((other) => other.status === 'approved')) {
-      fail('invoiceNumber', `Invoice ${fields.invoiceNumber} from ${supplier.name} is already approved.`)
+    const approved = others.find((other) => other.status === 'approved')
+    if (comparable && approved) {
+      fail('invoiceNumber', `Invoice ${fields.invoiceNumber} from ${supplier.name} is already approved.`, approved.id)
     }
     return comparable
   })
 
   check('duplicate_open', 'needs_reason', (fail) => {
-    if (comparable && others.some((other) => other.status !== 'approved' && other.status !== 'rejected')) {
-      fail('invoiceNumber', 'Another open invoice has the same supplier and number.')
+    const open = others.find((other) => other.status !== 'approved' && other.status !== 'rejected')
+    if (comparable && open) {
+      fail('invoiceNumber', 'Another open invoice has the same supplier and number.', open.id)
     }
     return comparable
   })

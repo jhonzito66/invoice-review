@@ -32,8 +32,9 @@ export async function currentChecks(
   const suppliers = await db.query('SELECT id, name, tax_id AS "taxId", aliases FROM suppliers ORDER BY id')
   const items = await db.query('SELECT sku, description FROM items WHERE supplier_id = $1', [invoice.supplierId])
   const others = await db.query(
-    `SELECT other.status FROM invoices this JOIN invoices other USING (supplier_id, invoice_number_key)
-     WHERE this.id = $1 AND other.id <> this.id`, [invoice.id])
+    `SELECT other.id, other.status FROM invoices this JOIN invoices other USING (supplier_id, invoice_number_key)
+     WHERE this.id = $1 AND other.id <> this.id
+     ORDER BY other.created_at, other.id`, [invoice.id])
   return checkInvoice({
     fields: invoice.fields ?? noFields, // A failed extraction leaves null.
     supplierId: invoice.supplierId,

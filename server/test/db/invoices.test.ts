@@ -543,3 +543,18 @@ test('the server ends after 270 seconds even if the worker does not', { timeout:
   assert.deepEqual(await once(server, 'exit'), [1, null])
   assert.ok(Date.now() - asked < 4_000)
 })
+
+test('a stop signal at the moment the port opens does not start the worker', { timeout: 60_000 }, async (t) => {
+  const id = await stored()
+  const signal = `import net from 'node:net'
+    const { listen } = net.Server.prototype
+    net.Server.prototype.listen = function (...args) {
+      this.once('listening', () => process.emit('SIGTERM'))
+      return listen.apply(this, args)
+    }`
+  const server = start({ DATABASE_URL: url, PORT: '0', NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(signal)}` })
+  t.after(() => server.kill('SIGKILL'))
+  assert.deepEqual(await once(server, 'exit'), [0, null])
+  const { rows } = await pool.query('SELECT status, attempts FROM invoices WHERE id = $1', [id])
+  assert.deepEqual(rows, [{ status: 'queued', attempts: 0 }])
+})

@@ -62,6 +62,8 @@ const reason = storable(2000, z.string('Write a reason.').trim())
 export const saveSchema = z.strictObject({ version, reviewer, supplierId: z.int().nullable(), fields: fieldsSchema })
 export const approveSchema = z.strictObject({
   version, reviewer, reason: reason.nullish().transform((value) => (value && !isBlank(value) ? value : null)),
+  /** Names of the failed checks that the person was shown. Repeated ones are fine: a check can fail once per line. */
+  seen: z.array(z.string().max(100)).max(1000).default([]),
 })
 export const rejectSchema = z.strictObject({
   version, reviewer, reason: reason.refine((value) => !isBlank(value), 'Write why you are rejecting this invoice.'),
@@ -85,6 +87,8 @@ export type CheckResult = {
   /** Path of the field to correct, such as "total" or "lines.<id>.amount". */
   field: string | null
   message: string | null
+  /** Of a failed duplicate check: the other invoice, for a link. */
+  invoiceId?: string
 }
 
 export type ExtractionMeta = {
@@ -158,7 +162,7 @@ export type RetryRequest = z.input<typeof retrySchema>
 
 /** "details" of a 422 invalid_request. "field" is a path as in CheckResult; a new line has its index from 0 instead of an id. */
 export type InvalidDetails = { problems: { field: string; message: string }[] }
-/** "details" of a 422 blocking_checks or reason_required: the failed checks that caused it. */
+/** "details" of a 422 blocking_checks, reason_required or new_problems: the failed checks to show. */
 export type ChecksDetails = { checks: CheckResult[] }
 /** "details" of a 409 stale_version, not_in_review or already_read: the invoice as it is now. */
 export type ConflictDetails = { version: number; status: InvoiceStatus }

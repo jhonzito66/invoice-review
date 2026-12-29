@@ -482,6 +482,7 @@ No single-key shortcuts: they clash with screen readers and typing, and need a h
 | Discard confirmed | The bar text |
 | Approve refused: must-fix problems | First must-fix field |
 | Approve refused: reason missing | Reason |
+| Approve refused: new problems | The notice |
 | Approve or Reject succeeds | The bar text, now "Approved by ..." |
 | Try reading again | The "being read" text |
 | Approve pressed while unavailable | Stays; the description is read again |
@@ -538,8 +539,8 @@ or "we". Angle brackets are values.
 | Issue date | The issue date is in the future. / The issue date is more than 5 years ago. |
 | Due date | The due date is before the issue date. / The due date is more than 1 year after the issue date. |
 | Known item | This line does not match a catalogue item of \<supplier\>. |
-| Duplicate, approved | Invoice \<number\> from \<supplier\> is already approved. |
-| Duplicate, open | Another open invoice has the same supplier and number. |
+| Duplicate, approved | Invoice \<number\> from \<supplier\> is already approved. **Open the approved invoice** |
+| Duplicate, open | Another open invoice has the same supplier and number. **Open the other invoice** |
 
 **Reading failed** (one heading, one reason): "**The invoice could not be read.** \<reason\> Type the values from the document, or reject it."
 
@@ -570,6 +571,7 @@ or "we". Angle brackets are values.
 | Decided without a reason | Approved. No reason was needed. |
 | Below the buttons | A decision is final. The invoice becomes read-only. |
 | Stale version | **This invoice changed since you opened it.** Your values are still on screen but not saved. **Open the latest version in a new tab** / **Discard mine and reload** |
+| New problems at approval | **The problems of this invoice changed.** Read them, then decide again. |
 | Duplicate at approval | **Invoice \<number\> is already approved.** It cannot be approved twice. **Open the approved invoice** |
 | Network error on save | **Your changes were not saved.** The server is not responding. They are still on screen. **Try again** |
 

@@ -133,7 +133,7 @@ export function reviewRoutes(app: FastifyInstance, { pool }: Deps) {
 
   app.post('/api/invoices/:id/approve', async (request): Promise<InvoiceDetail> => {
     const id = invoiceId(request)
-    const { version, reviewer, reason } = parseBody(approveSchema, request)
+    const { version, reviewer, reason, seen } = parseBody(approveSchema, request)
     return transaction(pool, async (client) => {
       const invoice = await lockForReview(client, id, version)
       const checks = await currentChecks(client, invoice)
@@ -146,6 +146,10 @@ export function reviewRoutes(app: FastifyInstance, { pool }: Deps) {
       }
       if (failed.length && !reason) {
         throw refuse('reason_required', `Write why you are approving with ${failed.length} open ${failed.length === 1 ? 'problem' : 'problems'}.`, failed)
+      }
+      // Without a new version, a copy may have arrived, a date may have passed or the catalogue may have changed.
+      if (failed.some(({ check }) => !seen.includes(check))) {
+        throw refuse('new_problems', 'The problems of this invoice changed. Read them, then decide again.', failed)
       }
       await decide(client, invoice, 'approved', reviewer, reason, checks)
       return readDetail(client, id)
