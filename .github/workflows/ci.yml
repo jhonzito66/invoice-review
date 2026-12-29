@@ -37,3 +37,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: curl --fail --silent --show-error http://localhost:3000/ | grep '<div id="root">'
+      - if: failure()
+        run: docker compose logs

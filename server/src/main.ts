@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { createApp } from './app.ts'
 import { extractorConfig } from './config.ts'
 import { createPool } from './db.ts'
@@ -13,7 +14,7 @@ await migrate(setup)
 await setup.end()
 const pool = createPool(process.env.DATABASE_URL)
 const samples = await loadSamples()
-const app = createApp({ pool, samples, mode: config.mode }, true)
+const app = createApp({ pool, samples, mode: config.mode }, true, fileURLToPath(new URL('../../web/dist', import.meta.url)))
 let worker: ReturnType<typeof startWorker> | undefined
 let stopping = false
 

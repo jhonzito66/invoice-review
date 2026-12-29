@@ -1,6 +1,32 @@
 services:
+  app:
+    build: .
+    init: true # Without it, process 1 ignores a stop signal that comes before the server is ready.
+    stop_grace_period: 280s # The server waits up to 270 seconds for a read that may already be paid for.
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/invoice_review
+      HOST: 0.0.0.0 # Inside the container only: the port is published on 127.0.0.1.
+      # No value here: both come from your shell, or stay unset.
+      EXTRACTOR:
+      ANTHROPIC_API_KEY:
+    ports:
+      - 127.0.0.1:${APP_PORT:-3000}:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # localhost: the server refuses other Host names.
+      test: wget -q -O /dev/null http://localhost:3000/api/health
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
   db:
     image: postgres:17-alpine
+    # The log of a refused query would otherwise quote the row, so the document.
+    command: postgres -c log_error_verbosity=terse
     environment:
       POSTGRES_DB: invoice_review
       POSTGRES_PASSWORD: postgres # local only: the port is published on 127.0.0.1
