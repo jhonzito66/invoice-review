@@ -110,7 +110,8 @@ function Control({ form, path, name }: At & { name?: string }) {
       <textarea
         {...common} rows={1} readOnly={form.busy}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          // 229: in Safari, the Enter that ends a composition arrives just after it.
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
           event.preventDefault()
           form.save()
         }}

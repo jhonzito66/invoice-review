@@ -46,6 +46,12 @@ function lookOf({ status, decidedAt, checks }: InvoiceDetail) {
   return { className: level, icon: levels[level].icon }
 }
 
+/** Somebody who decides on what is on screen would decide on something else. A decision or a new read is shown at once instead. */
+function differs(shown: InvoiceDetail, latest: InvoiceDetail) {
+  const failed = ({ checks }: InvoiceDetail) => JSON.stringify(checks.filter(({ passed }) => !passed))
+  return shown.status === 'needs_review' && latest.status === 'needs_review' && (shown.version !== latest.version || failed(shown) !== failed(latest))
+}
+
 function Checks({ invoice, values, problems }: { invoice: InvoiceDetail; values: Values; problems: CheckResult[] }) {
   const passed = invoice.checks.filter((check) => check.passed)
   const decided = invoice.decidedAt !== null
@@ -78,8 +84,8 @@ function Checks({ invoice, values, problems }: { invoice: InvoiceDetail; values:
   )
 }
 
-function ReadingFailed({ code, children }: { code: string | null; children: ReactNode }) {
-  if (code === 'no_stored_response') {
+function ReadingFailed({ code, live, children }: { code: string | null; live: boolean; children: ReactNode }) {
+  if (code === 'no_stored_response' && !live) {
     return (
       <p className="reading-failed">
         <strong>{failureText(code)}</strong> Recorded mode only reads the bundled samples. Type the values from the document, or start the app in live mode.
@@ -95,8 +101,9 @@ type Trouble = { message: string; retry?: Action; approvedId?: string }
 
 const outcomes = { approve: 'approved', reject: 'rejected' } as const
 const notDone = { save: 'Your changes were not saved.', approve: 'The invoice was not approved.', reject: 'The invoice was not rejected.', retry: 'The new read was not started.' }
+/** Without an answer, the server may have done it, or may still do it. */
 const maybeDone = {
-  save: 'Your changes are still on screen, but they may not be saved.', approve: 'The approval may not be saved.',
+  save: 'Your changes may not be saved.', approve: 'The approval may not be saved.',
   reject: 'The rejection may not be saved.', retry: 'The new read may not have started.',
 }
 
@@ -114,8 +121,10 @@ function useReviewer() {
 type Polled = ReturnType<typeof usePolled<InvoiceDetail>>
 
 function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace } }: { latest: InvoiceDetail; meta: Meta; polled: Polled }) {
-  // The draft keeps the version it started from. Newer data never changes it, or a save could overwrite what somebody else saved.
-  const [draft, setDraft] = useState<{ base: InvoiceDetail; values: Values } | null>(null)
+  // What is on screen. A save or a decision sends its version. Newer data never replaces it unseen, or a person could
+  // overwrite what somebody else saved, or approve values they did not read.
+  const [invoice, setInvoice] = useState(latest)
+  const [draft, setDraft] = useState<Values | null>(null)
   const [reviewer, setReviewer] = useReviewer()
   const [reason, setReason] = useState('')
   const [refused, setRefused] = useState<Record<string, string>>({})
@@ -127,16 +136,20 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   const { region, announce } = useAnnouncer()
 
   // Typed back to what it was, or already stored: a save can arrive although its answer was lost.
-  if (draft && (isStored(draft.values, valuesOf(latest)) || !countChanges(valuesOf(draft.base), draft.values))) {
+  const stored = draft !== null && isStored(draft, valuesOf(latest))
+  if (draft && (stored || !countChanges(valuesOf(invoice), draft))) {
     setDraft(null)
     setTrouble(null)
     setRefused({})
   }
+  if (stored || (!draft && invoice !== latest && !differs(invoice, latest))) {
+    setInvoice(latest)
+    if (invoice.status !== latest.status) setTrouble(null)
+  }
 
-  const invoice = draft?.base ?? latest
-  const values = draft?.values ?? valuesOf(invoice)
+  const values = draft ?? valuesOf(invoice)
   const changes = draft ? count(countChanges(valuesOf(invoice), values), 'unsaved change') : null
-  const stale = draft !== null && latest.version !== draft.base.version && busy !== 'save'
+  const stale = draft ? latest.version !== invoice.version && busy !== 'save' : differs(invoice, latest)
   const problems = problemsOf(invoice.checks, values)
   const targets = [...new Set(problems.map(({ field }) => field!))]
   const decided = invoice.decidedAt !== null
@@ -164,43 +177,46 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   useEffect(() => { if (stale && document.activeElement?.id !== 'notice') announce('This invoice changed since you opened it.') }, [stale, announce])
 
   const unsaved = draft !== null
+  const typed = unsaved || (!decided && reason.trim() !== '')
   useEffect(() => {
-    if (!unsaved) return
+    if (!typed) return
     const ask = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
-  }, [unsaved])
+  }, [typed])
 
-  function edit(next: Values, focus?: string) {
+  /** `path` is what changes. */
+  function edit(next: Values, path: string, focus?: string) {
     if (busy) return // What is being sent must stay what is on screen.
     if (!draft) announce('1 unsaved change. Checks are from the last save.')
     goal.current = focus ?? null
-    setDraft({ base: invoice, values: next })
+    setDraft(next)
     setAsked(false)
     setSettle(false)
+    setTrouble((old) => (old?.retry === 'save' ? old : null)) // Still not saved. Any other trouble was about something else.
+    accept(path)
   }
 
-  function change(path: string, value: string | null) {
-    edit(withValue(values, path, value))
-    if (!busy) accept(path)
-  }
+  const change = (path: string, value: string | null) => edit(withValue(values, path, value), path)
   /** It was refused as it was. Now it is something else. */
   const accept = (path: string) => setRefused((old) => Object.fromEntries(Object.entries(old).filter(([other]) => other !== path)))
 
   function addLine() {
     const line = emptyLine()
-    edit(withLines(values, [...values.fields.lines, line]), `lines.${line.id}.sku`)
+    edit(withLines(values, [...values.fields.lines, line]), 'lines', `lines.${line.id}.sku`)
   }
 
   function removeLine(id: string) {
     const { lines } = values.fields
     const index = lines.findIndex((line) => line.id === id)
     const neighbour = lines[index + 1] ?? lines[index - 1]
-    edit(withLines(values, lines.filter((line) => line.id !== id)), neighbour ? `lines.${neighbour.id}.remove` : 'lines')
+    edit(withLines(values, lines.filter((line) => line.id !== id)), 'lines', neighbour ? `lines.${neighbour.id}.remove` : 'lines')
   }
 
-  function discard() {
+  function showLatest() {
+    if (busy) return
     goal.current = 'state'
+    setInvoice(latest)
     setDraft(null)
     setAsked(false)
     setTrouble(null)
@@ -230,6 +246,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
 
   function succeed(done: InvoiceDetail) {
     replace(done)
+    setInvoice(done)
     setDraft(null)
     setTrouble(null)
     setRefused({})
@@ -255,48 +272,64 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     setTrouble(null)
     goal.current = 'notice'
     if (now) replace(now)
+    // Somebody may also have changed it after this answer. Then only the notice about a changed invoice is true.
+    const moved = now !== null && now.version !== invoice.version
 
-    if (code === 'blocking_checks' || code === 'reason_required' || code === 'new_problems') {
+    if (!moved && (code === 'blocking_checks' || code === 'reason_required' || code === 'new_problems')) {
       const { checks } = details as ChecksDetails
       const shown = now ?? { ...invoice, checks: [...checks, ...invoice.checks.filter(({ passed }) => passed)] }
       if (!now) replace(shown)
+      setInvoice(shown)
       if (code === 'new_problems') return setTrouble({ message })
+      if (code === 'reason_required' && checks.some(({ check }) => !problems.some((problem) => problem.check === check))) {
+        return setTrouble({ message: 'The problems of this invoice changed. Read them, then decide again.' })
+      }
       goal.current = code === 'reason_required' ? 'reason' : problemsOf(shown.checks, valuesOf(shown))[0]?.field ?? 'state'
       return setRefused({ [code === 'reason_required' ? 'reason' : 'decision']: message })
     }
-    if (code === 'already_approved') return setTrouble({ message, approvedId: (details as { id: string }).id })
-    if (!now) return setTrouble({ message: `The server is not responding. ${maybeDone[action]} Check that the app is running, then try again.`, retry: action })
+    if (!moved && code === 'already_approved') {
+      if (now) setInvoice(now)
+      return setTrouble({ message, approvedId: (details as { id: string }).id })
+    }
+    if (!now) {
+      const kept = action === 'save' ? 'They are still on screen. ' : ''
+      return setTrouble({ message: `${maybeDone[action]} The server is not responding. ${kept}Check that the app is running, then try again.`, retry: action })
+    }
+    const failed = status === 0 ? `${maybeDone[action]} The server is not responding.` : `${notDone[action]} ${message.replace(/ Try again\.$/, '')}`
 
     if (action === 'save') {
       if (isStored(values, valuesOf(now))) goal.current = 'state' // Saved after all. The draft ends by itself.
-      else if (now.version === invoice.version) {
-        const cause = status === 0 ? 'The server is not responding.' : message.replace(/ Try again\.$/, '')
-        setTrouble({ message: `${notDone.save} ${cause} They are still on screen.`, retry: 'save' })
-      }
+      else if (!moved) setTrouble({ message: `${failed} ${status === 0 ? 'They' : 'Your changes'} are still on screen.`, retry: 'save' })
       return // With another version, the notice about a changed invoice shows.
     }
+    if (!differs(invoice, now)) setInvoice(now)
     if (now.decidedAt) {
       const mine = action !== 'retry' && now.status === outcomes[action] && now.decidedBy === reviewer.trim() && (now.decisionReason ?? '') === reason.trim()
       if (mine) goal.current = 'state'
       else setTrouble({ message: `${notDone[action]} ${now.decidedBy} already ${now.status} it.${reason.trim() && ` Your reason was not saved: ${reason.trim()}`}` })
-    } else if (action === 'retry' && now.version !== invoice.version) goal.current = 'state'
-    else if (status === 409) setTrouble({ message: `This invoice changed since you opened it.${isBeingRead(now) ? '' : ' Read the current values, then decide again.'}` })
-    else setTrouble({ message: `${notDone[action]} ${status === 0 ? 'The server is not responding.' : message.replace(/ Try again\.$/, '')}`, retry: action })
+    } else if (action === 'retry' && moved) {
+      setInvoice(now)
+      goal.current = 'state'
+    } else if (isBeingRead(now)) setTrouble({ message: 'This invoice changed since you opened it.' })
+    else if (!differs(invoice, now)) setTrouble({ message: failed, retry: action })
   }
 
   const actions: Record<Action, () => void> = {
-    save: () => { if (draft && !stale) void send('save', { version: draft.base.version, reviewer, ...toSend(values) }) },
+    save: () => { if (draft && !stale) void send('save', { version: invoice.version, reviewer, ...toSend(values) }) },
     approve: () => {
       const seen = problems.map(({ check }) => check)
       if (draft) announce(undecidable)
+      else if (stale) focusOn('notice')
       else void send('approve', { version: invoice.version, reviewer, reason, seen })
     },
     reject: () => {
       if (draft) announce(undecidable)
+      else if (stale) focusOn('notice')
       else void send('reject', { version: invoice.version, reviewer, reason })
     },
     retry: () => {
       if (draft) announce('Discard your changes to read it again.')
+      else if (stale) focusOn('notice')
       else void send('retry', { version: invoice.version, reviewer })
     },
   }
@@ -304,12 +337,19 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   const goNext = (from: string) => focusOn(targets[(targets.indexOf(from) + 1) % targets.length]!)
 
   function notice() {
+    if (stale && !draft) {
+      return (
+        <Notice message="This invoice changed since you opened it. Read the current values, then decide again.">
+          <button type="button" className="button" onClick={showLatest}>Show the current values</button>
+        </Notice>
+      )
+    }
     if (stale) {
       return (
         <Notice message={`This invoice changed since you opened it.${latest.decidedAt ? ` ${summaryOf(latest)}.` : ''} Your values are still on screen but not saved.`}>
           <div className="buttons">
             <a href={`/invoices/${invoice.id}`} target="_blank" rel="noreferrer">Open the latest version in a new tab</a>
-            <button type="button" className="button" onClick={discard}>Discard mine and reload</button>
+            <button type="button" className="button" onClick={showLatest}>Discard mine and reload</button>
           </div>
         </Notice>
       )
@@ -330,11 +370,11 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     if (asked && draft) {
       return (
         <>
-          <p id="state" tabIndex={-1}>Discard {count(countChanges(valuesOf(invoice), values), 'change')}? This cannot be undone.</p>
+          <p id="state" tabIndex={-1}>Discard {count(countChanges(valuesOf(invoice), draft), 'change')}? This cannot be undone.</p>
           {/* Keys: reusing a button of the other state would submit the form with the same click. */}
           <div key="asked" className="buttons">
             <button type="button" id="keep" className="button" onClick={() => { goal.current = 'discard'; setAsked(false) }}>Keep editing</button>
-            <button type="button" className="button" onClick={({ detail }) => { if (detail <= 1) discard() }}>Discard changes</button>
+            <button type="button" className="button" aria-disabled={busy !== null} onClick={({ detail }) => { if (detail <= 1) showLatest() }}>Discard changes</button>
           </div>
         </>
       )
@@ -372,7 +412,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   const current = notice()
 
   return (
-    <Page title={`${lead} - ${title}`} meta={meta} aside={<DocumentPane invoice={invoice} />}>
+    <Page title={`${lead} - ${title}`} meta={meta} aside={<DocumentPane invoice={latest} />}>
       <div
         className="paper" onBlur={() => { inside.current = false }}
         onFocus={({ target }) => {
@@ -405,7 +445,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
           </div>
         )}
         {!invoice.fields && !decided && !reading && (
-          <ReadingFailed code={invoice.lastError}>
+          <ReadingFailed code={invoice.lastError} live={meta.mode === 'live'}>
             <div className="buttons">
               <button type="button" className="button" aria-disabled={busy !== null || unsaved} aria-describedby="retry-note" onClick={actions.retry}>
                 {busy === 'retry' ? 'Starting...' : 'Try reading again'}

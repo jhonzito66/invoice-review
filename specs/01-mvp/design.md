@@ -255,7 +255,7 @@ content would have been, or above the bar. Never floating, never on a timer.
 ### Confirmation
 
 There is no dialog. Discard confirms inside the bar, with focus on "Keep editing". Approve and Reject have no "are you sure": a typed name,
-and a written reason where needed, are the deliberate step. Leaving with unsaved changes uses the browser's own prompt.
+and a written reason where needed, are the deliberate step. Leaving with unsaved changes, or with a written reason and no decision, uses the browser's own prompt.
 
 ### Upload area
 
@@ -480,13 +480,15 @@ are 1rem, so iOS does not zoom on focus.
 | Waiting or Reading | Title is the file name. "This invoice is being read. You can leave this page; it will be in the list." The document is visible. Polls. No form |
 | Needs review | As drawn |
 | Reading failed | Notice above the bar with the reason and "Try reading again", which goes away after the first save. Empty, editable form |
-| No recorded response | Same place, plain text, no red and no retry: nothing went wrong |
+| No recorded response | Recorded mode: same place, plain text, no red and no retry: nothing went wrong. Live mode: as Reading failed, because a new read can work |
 | Unsaved changes | Bar in Unsaved state. Approve and Reject unavailable |
 | Save refused (server or network) | Notice above the bar. Typed values stay |
-| Changed since opened (409) | Notice above the bar. Typed values stay. Save unavailable |
+| Changed since opened, unsaved values | Notice above the bar. Typed values stay. Save unavailable |
+| Changed since opened, nothing unsaved | Notice above the bar. The old values stay until "Show the current values", because a decision is about what was read. Pressing Approve or Reject moves to the notice. A decision, or a new read, by somebody else is shown at once |
 | Duplicate on approve (409) | Notice above the bar with a link to the approved invoice |
 | Approved or Rejected | Same layout, plain text for inputs, bar in Decided state, reason under the Decision heading, no buttons |
 | Document cannot be shown | In the pane: "This browser cannot show the document here." Link: Open original |
+| Image did not load | In the pane: "The document did not load." It is tried again when the invoice reloads |
 
 ### Keyboard and focus
 
@@ -583,7 +585,7 @@ or "we". Angle brackets are values.
 
 | Cause | Reason |
 |---|---|
-| No stored response | Use this heading instead: "**This file has no recorded response.** Recorded mode only reads the bundled samples. Type the values from the document, or start the app in live mode." |
+| No stored response, recorded mode | Use this heading instead: "**This file has no recorded response.** Recorded mode only reads the bundled samples. Type the values from the document, or start the app in live mode." |
 | Refusal | The model declined to read this document. |
 | Cut off, not JSON, breaks the schema | The model's answer was incomplete or in the wrong format, so none of it was used. |
 | Rate limit, network, server error | The Claude API could not be reached or was too busy. |
@@ -608,9 +610,12 @@ or "we". Angle brackets are values.
 | Decided without a reason | Approved. No reason was needed. |
 | Below the buttons | A decision is final. The invoice becomes read-only. |
 | Stale version | **This invoice changed since you opened it.** Your values are still on screen but not saved. **Open the latest version in a new tab** / **Discard mine and reload** |
+| Changed, nothing unsaved | **This invoice changed since you opened it.** Read the current values, then decide again. **Show the current values** |
 | New problems at approval | **The problems of this invoice changed.** Read them, then decide again. |
 | Duplicate at approval | **Invoice \<number\> is already approved.** It cannot be approved twice. **Open the approved invoice** |
-| Network error on save | **Your changes were not saved.** The server is not responding. They are still on screen. **Try again** |
+| No answer to a save | **Your changes may not be saved.** The server is not responding. They are still on screen. **Try again** |
+| No answer to a decision | **The approval may not be saved.** / **The rejection may not be saved.** The server is not responding. **Try again** |
+| Server error (500) on save | **Your changes were not saved.** Something went wrong on the server. Your changes are still on screen. **Try again** |
 
 **History:** "System stored messy-photo.jpg" / "Model read the invoice (hand-written sample response)" / "Model could not read the invoice: \<reason\>"
 / "Dana Reyes changed Total from 176.64 to 170.64" / "... removed line 2: \<description\>, \<amount\>" / "... added line 4" / "... asked for another read" /

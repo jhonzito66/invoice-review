@@ -8,19 +8,22 @@ export const OpenOriginal = ({ id }: { id: string }) => (
 )
 
 /** The browser shows the file itself. It is somebody else's content, so nothing of it is read into the page. */
-export function DocumentPane({ invoice: { id, fileName, fileType } }: { invoice: InvoiceDetail }) {
+export function DocumentPane({ invoice }: { invoice: InvoiceDetail }) {
+  const { id, fileName, fileType } = invoice
   const isPdf = fileType === 'application/pdf'
-  const [failed, setFailed] = useState(isPdf && !navigator.pdfViewerEnabled)
+  // One failed load says nothing about the next: the image is tried again when the invoice reloads.
+  const [failed, setFailed] = useState<InvoiceDetail | null>(null)
   const src = `/api/invoices/${id}/file`
   const name = `Original document, ${fileName}`
   return (
     <aside aria-label="Original document" className="document">
       <h2>Original document</h2>
       <OpenOriginal id={id} />
-      {failed ? <p className="document-missing">This browser cannot show the document here.</p>
+      {isPdf && !navigator.pdfViewerEnabled ? <p className="document-missing">This browser cannot show the document here.</p>
+        : failed === invoice ? <p className="document-missing">The document did not load.</p>
         // Chromium: page width, without the thumbnails. Other browsers ignore this.
         : isPdf ? <iframe title={name} src={`${src}#navpanes=0&view=FitH`} />
-          : <img alt={name} src={src} onError={() => setFailed(true)} />}
+          : <img alt={name} src={src} onError={() => setFailed(invoice)} />}
     </aside>
   )
 }

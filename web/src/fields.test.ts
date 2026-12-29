@@ -34,6 +34,8 @@ test('corrections: counted as the history does, and recognised once they are sto
   assert.equal(countChanges(saved, all), 4)
   assert.equal(countChanges(saved, withValue(total, 'total', '2.00')), 0)
   assert.equal(countChanges(saved, withValue(saved, 'supplierId', '2')), 1)
+  assert.equal(countChanges(saved, withValue(saved, 'lines.b.amount', null)), 1)
+  assert.equal(toSend(withValue(saved, 'supplierId', '2')).supplierId, 2)
 
   assert.equal(isStored(all, saved), false)
   assert.equal(isStored(all, withLines(all, [all.fields.lines[0]!, { ...added, id: 'from-the-server' }])), true)
