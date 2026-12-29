@@ -126,7 +126,7 @@ On pen-wash: ink 14.25, graphite 6.04, pen 7.37.
 
 ### Icons
 
-Seven inline SVGs, 16px, `currentColor`, 1.75 stroke, `aria-hidden="true"`, `vertical-align: -0.15em`. They always sit beside a word.
+Seven inline SVGs, 16px, `currentColor`, 1.75 stroke, `aria-hidden="true"`, `vertical-align: -0.2em`. They always sit beside a word.
 
 | Icon | Means | Colour |
 |---|---|---|
@@ -170,7 +170,7 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 | Corrected and saved | 1px edge border | **Corrected.** Model read: 176.64 |
 | Needs a reason | 2px reason border, `aria-invalid` | diamond + message |
 | Must fix | 2px fail border, `aria-invalid` | octagon + message |
-| Read-only (decided) | No border or input; plain text in the same position | model note stays |
+| Read-only (decided) | No border or input; plain text in the same position. Empty: "None" in graphite | model note stays |
 
 - "Edited." and "Corrected." are pen, `--strong`. "Model read: ..." is graphite. Never strike the model's value through: it must stay legible.
 - Show the note only when the value differs from the model's. If the model found nothing: "**Corrected.** Model read: nothing".
@@ -185,7 +185,7 @@ Order inside a field: label, input, problem message, model note. Label is `--tex
 
 - Real `<table>` with a visually hidden caption "Invoice lines". Columns: SKU 5.5rem, Description (rest), Qty 4rem, Unit price 6rem,
   Amount `--amount-col`, remove `--remove-col`. `table-layout: fixed`.
-- Cells hold inputs with only a bottom edge border, so rows read as ledger lines. A problem cell gets the full 2px border.
+- Cells hold square inputs with `border-width: 0 0 1px`, so the lines join and rows read as a ledger. A problem cell gets the full 2px border.
 - Every input has its own name, such as `aria-label="Line 2, unit price"`. Names never depend on table headers.
 - Row messages and notes go in one full-width row under the line, each starting with the column: "Amount: 5 x 8.90 = 44.50, but the
   line says 45.50." Tie them to the input with `aria-describedby`.
@@ -207,7 +207,8 @@ passed, and there are no unsaved changes. Editing any field removes it at once. 
 
 ### Review bar
 
-The one persistent control. Sticky at the top of the sheet, 1px rules above and below, no shadow. Static when the viewport is under 30em
+The one persistent control. Sticky at the top of the sheet, 1px rules above and below, no shadow. It is at least 3.5rem high in every state,
+so the page does not jump when its button comes and goes. Static when the viewport is under 30em
 high, so it never eats a zoomed screen.
 
 | State | Text | Actions |
@@ -309,8 +310,8 @@ Received
 =================================
 Pebblewick Office      USD 176.64
 Supplies Inc.
-<!> Needs review
-PB-20481 . 09:12
+<!> Needs review            09:12
+PB-20481
 ---------------------------------
 ```
 
@@ -562,6 +563,7 @@ or "we". Angle brackets are values.
 | Reason missing, reject | Write why you are rejecting this invoice. |
 | Must-fix problems remain | \<n\> problems must be fixed before approval. |
 | Unsaved | Save or discard your changes before deciding. |
+| Decided without a reason | Approved. No reason was needed. |
 | Below the buttons | A decision is final. The invoice becomes read-only. |
 | Stale version | **This invoice changed since you opened it.** Your values are still on screen but not saved. **Open the latest version in a new tab** / **Discard mine and reload** |
 | Duplicate at approval | **Invoice \<number\> is already approved.** It cannot be approved twice. **Open the approved invoice** |
@@ -646,7 +648,7 @@ The double rule comes from bookkeeping practice, not from a product.
 No screen or feature is added. These need a small decision, or care in other tasks:
 
 1. **The name is needed before approval.** The spec asks for it at step 6, but saving and retrying also send `reviewer`. The field is therefore at
-   the top of the sheet. Because screens are full page loads, T12 should remember it in `localStorage`; otherwise people retype it per invoice.
+   the top of the sheet. Because screens are full page loads, T12 remembers it in `localStorage` (accepted), so nobody retypes it per invoice.
 2. **"Approve and Reject stay disabled"** is built with `aria-disabled` plus a visible reason, so keyboard users can find out why.
 3. **Wrong-total is not a correction demo.** Its printed total is wrong, so changing the field would make it differ from the document. The correction
    story needs a misread amount in the hand-written `messy-photo` response (T06). A real recording in T17 may remove it; the fallback is above.
