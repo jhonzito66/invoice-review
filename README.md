@@ -12,7 +12,7 @@ Requires Node.js 26.
 npm ci
 npm run typecheck
 npm run lint
-npm test
+npm test # needs a local PostgreSQL: see the end of CLAUDE.md
 ```
 
 How this project is built with AI agents: [docs/ai-workflow.md](docs/ai-workflow.md). License: [MIT](LICENSE).
