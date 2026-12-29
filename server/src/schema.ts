@@ -62,8 +62,8 @@ const reason = storable(2000, z.string('Write a reason.').trim())
 export const saveSchema = z.strictObject({ version, reviewer, supplierId: z.int().nullable(), fields: fieldsSchema })
 export const approveSchema = z.strictObject({
   version, reviewer, reason: reason.nullish().transform((value) => (value && !isBlank(value) ? value : null)),
-  /** Names of the failed checks that the person was shown. Repeated ones are fine: a check can fail once per line. */
-  seen: z.array(z.string().max(100)).max(1000).default([]),
+  /** The failed checks that the person was shown, with the invoice they point to. Repeated ones are fine: a check can fail once per line. */
+  seen: z.array(z.strictObject({ check: z.string().max(100), invoiceId: z.string().max(100).optional() })).max(1000).default([]),
 })
 export const rejectSchema = z.strictObject({
   version, reviewer, reason: reason.refine((value) => !isBlank(value), 'Write why you are rejecting this invoice.'),

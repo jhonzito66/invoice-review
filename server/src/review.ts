@@ -147,8 +147,8 @@ export function reviewRoutes(app: FastifyInstance, { pool }: Deps) {
       if (failed.length && !reason) {
         throw refuse('reason_required', `Write why you are approving with ${failed.length} open ${failed.length === 1 ? 'problem' : 'problems'}.`, failed)
       }
-      // Without a new version, a copy may have arrived, a date may have passed or the catalogue may have changed.
-      if (failed.some(({ check }) => !seen.includes(check))) {
+      // Without a new version, a copy may have arrived or been decided, a date may have passed or the catalogue may have changed.
+      if (failed.some(({ check, invoiceId }) => !seen.some((one) => one.check === check && one.invoiceId === invoiceId))) {
         throw refuse('new_problems', 'The problems of this invoice changed. Read them, then decide again.', failed)
       }
       await decide(client, invoice, 'approved', reviewer, reason, checks)

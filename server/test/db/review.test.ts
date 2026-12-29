@@ -256,7 +256,7 @@ test('AC8, AC15: a wrong total needs a reason, which the history keeps with the 
   }
   assert.deepEqual(await stored(id), before)
 
-  const invoice = accepted(await send(id, 'approve', { reviewer: ' Ana ', reason: ' Agreed by phone ', seen: ['total'] }))
+  const invoice = accepted(await send(id, 'approve', { reviewer: ' Ana ', reason: ' Agreed by phone ', seen: [{ check: 'total' }] }))
   assert.deepEqual([invoice.status, invoice.version, invoice.decidedBy, invoice.decisionReason], ['approved', 2, 'Ana', 'Agreed by phone'])
   assert.equal(invoice.checks.length, 11)
   assert.deepEqual(events(invoice), [{ actorType: 'person', actor: 'Ana', type: 'approved', detail: { reason: 'Agreed by phone', checks: invoice.checks } }])
@@ -272,16 +272,19 @@ test('a problem that the person has not seen stops the approval, also with a rea
   await pool.query(`UPDATE invoices SET created_at = now() - interval '1 hour' WHERE id = $1`, [copies.toSorted()[1]])
   const before = await stored(id)
   const reason = 'Agreed by phone'
-  for (const seen of [undefined, [], ['total'], ['duplicate_open', 'x']]) {
+  const total = { check: 'total' }
+  const copy = { check: 'duplicate_open', invoiceId: copies.toSorted()[1] }
+  // The last one was shown the other copy.
+  for (const seen of [undefined, [], [total], [copy, { check: 'x' }], [total, { check: 'duplicate_open' }], [total, { ...copy, invoiceId: copies.toSorted()[0] }]]) {
     const { message, details } = refused(await send(id, 'approve', { reason, seen }), 422, 'new_problems')
     assert.equal(message, 'The problems of this invoice changed. Read them, then decide again.')
     assert.deepEqual(details.checks.map((check: CheckResult) => [check.check, check.invoiceId]),
       [['total', undefined], ['duplicate_open', copies.toSorted()[1]]])
   }
-  refused(await send(id, 'approve', { seen: ['total', 'duplicate_open'] }), 422, 'reason_required')
-  refused(await send(id, 'approve', { reason, seen: Array(1001).fill('total') }), 422, 'invalid_request')
+  refused(await send(id, 'approve', { seen: [total, copy] }), 422, 'reason_required')
+  refused(await send(id, 'approve', { reason, seen: Array(1001).fill(total) }), 422, 'invalid_request')
   assert.deepEqual(await stored(id), before)
-  const invoice = accepted(await send(id, 'approve', { reason, seen: ['total', 'total', 'duplicate_open'] }))
+  const invoice = accepted(await send(id, 'approve', { reason, seen: [total, total, copy] }))
   assert.deepEqual(failed(invoice.checks), ['total', 'duplicate_open'])
 })
 
@@ -302,7 +305,7 @@ test('an invoice without problems needs no reason to be approved, but always one
 test('the checks of a decision stay as they were', async () => {
   const fields = good()
   const [approved, rejected] = [await add(fields), await add(fields)]
-  const first = accepted(await send(approved, 'approve', { reason: 'The other one is a copy', seen: ['duplicate_open'] }))
+  const first = accepted(await send(approved, 'approve', { reason: 'The other one is a copy', seen: [{ check: 'duplicate_open', invoiceId: rejected }] }))
   assert.deepEqual(failed(first.checks), ['duplicate_open'])
   const second = accepted(await send(rejected, 'reject', { reason: 'Copy' }))
   assert.deepEqual(failed(second.checks), ['duplicate_approved'])
@@ -367,8 +370,8 @@ test('AC9: two invoices with the same supplier and number are approved at the sa
   // Not the same text: the database compares the key.
   const ids = [await add(good('TWIN-1')), await add(good('twin\u00a0-1'))] as const
   const release = await gate(t, 'BEFORE UPDATE ON invoices')
-  const body = { reason: 'Mine', seen: ['duplicate_open'] }
-  const both = [send(ids[0], 'approve', body), send(ids[1], 'approve', body, otherApp)] as const
+  const body = (other: string) => ({ reason: 'Mine', seen: [{ check: 'duplicate_open', invoiceId: other }] })
+  const both = [send(ids[0], 'approve', body(ids[1])), send(ids[1], 'approve', body(ids[0]), otherApp)] as const
   await waitingForLock(2) // Both have passed their checks and are about to write.
   await release()
   const responses = await Promise.all(both)
@@ -380,7 +383,7 @@ test('AC9: two invoices with the same supplier and number are approved at the sa
   assert.match(message, /twin.*is already approved/i)
   const loser = await detail(ids[lost]!)
   assert.deepEqual([loser.status, loser.version, loser.history, failed(loser.checks)], ['needs_review', 1, [], ['duplicate_approved']])
-  const late = refused(await send(ids[lost]!, 'approve', body), 422, 'blocking_checks')
+  const late = refused(await send(ids[lost]!, 'approve', body(ids[won]!)), 422, 'blocking_checks')
   assert.equal(late.details.checks[0].invoiceId, ids[won])
 })
 

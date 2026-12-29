@@ -106,7 +106,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Depends on:** T09, T11
 - **Design note:** Build from [design.md](design.md): field states, review bar, focus table and decision area. "Your name" is at the top, because saving and retrying need it too, and it is remembered in `localStorage`.
 - **Notes from T09:**
-  - After a 422 from approve, replace the problem list on screen with `details.checks`. Take `seen` from the list that is shown. `blocking_checks` lists only the problems that must be fixed, so also reload the detail.
+  - After a 422 from approve, replace the problem list on screen with `details.checks`. Take `seen` (`check` and `invoiceId`) from the list that is shown. `blocking_checks` lists only the problems that must be fixed, so also reload the detail.
   - After a 500, a network error or a 409, reload the detail, because the save may have worked. If the stored values equal the typed ones, show them as saved. If there is a decision, show it.
   - Problems without an input, `lines` and `lines.<id>`, go in the notice.
 - **Note:** The draft keeps the `version` it started from. New data from `usePolled` must never replace the draft or its version: saving an old draft with a new version would bypass the stale-save protection.

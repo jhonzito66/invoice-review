@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import type { Meta } from '../../server/src/schema.ts'
 import { usePolled } from './api.ts'
 import { Inbox } from './Inbox.tsx'
+import { Review } from './Review.tsx'
 import { Notice, Page } from './shared.tsx'
 import './styles.css'
 
@@ -21,6 +22,8 @@ const never = () => false
 function App() {
   const { data: meta } = usePolled<Meta>('/api/meta', never)
   if (location.pathname === '/') return <Inbox meta={meta} />
+  const id = /^\/invoices\/([^/]+)\/?$/.exec(location.pathname)?.[1]
+  if (id) return <Review id={id} meta={meta} />
   return (
     <Page title="Not found" meta={meta}>
       <div className="inbox">

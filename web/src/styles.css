@@ -46,7 +46,7 @@
   /* Shape and motion */
   --radius: 4px;          /* controls and upload area; the sheet itself is square */
   --control: 2.25rem;     /* 36px minimum control height */
-  --amount-col: 8.5rem;   /* amount column, shared by lines and totals */
+  --amount-col: 9rem;     /* amount column, shared by lines and totals */
   --remove-col: 2.5rem;   /* space right of the amounts, shared too */
   --settle: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --quick: 120ms ease-out;
@@ -57,7 +57,7 @@ body { background: var(--desk); color: var(--ink); font: var(--regular) var(--te
 input, select, textarea, button { font: inherit; font-variant-numeric: inherit; color: inherit; }
 ::selection { background: var(--pen); color: var(--sheet); }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
-html { scroll-padding-block: 7rem 2rem; }   /* the sticky bar never covers the focused field */
+html { scroll-padding-block: 7.5rem 2rem; }   /* the sticky bar never covers the focused field */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; scroll-behavior: auto !important; } }
 
 /* Base */
@@ -101,6 +101,9 @@ a:hover { color: var(--pen-deep); }
 .button:hover, .button:active { border-color: var(--ink); }
 .primary { border-color: var(--pen); background: var(--pen); color: var(--sheet); }
 .primary:hover, .primary:active { border-color: var(--pen-deep); background: var(--pen-deep); }
+/* Busy or unavailable. It stays focusable, and text nearby says why. */
+.button[aria-disabled="true"] { border: 1px dashed var(--edge); background: var(--sheet); color: var(--graphite); cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 
 .icon { width: 1rem; height: 1rem; vertical-align: -0.2em; }
 .note { color: var(--graphite); font-size: var(--text-s); }
@@ -115,7 +118,8 @@ a:hover { color: var(--pen-deep); }
   padding: var(--s4); border: 1px solid var(--fail); background: var(--sheet);
 }
 .notice > .icon { margin-top: 0.2em; color: var(--fail); }
-.notice .button { margin-top: var(--s3); }
+.notice .button, .notice .buttons { margin-top: var(--s3); }
+.notice .buttons > .button { margin-top: 0; }
 
 /* Page */
 
@@ -198,4 +202,231 @@ p.sheet { padding: var(--s4); }
   .received .dot { display: none; }
   .received .file { grid-area: file; font-size: var(--text-s); }
   .received .number { grid-area: number; font-size: var(--text-m); }
+}
+
+/* Review: the sheet, then the document beside it or below it */
+
+.paper { padding: var(--s4) var(--s4) var(--s12); background: var(--sheet); }
+.document { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s4); }
+.document > .open-original { display: none; }
+.document > :is(iframe, img, .document-missing) { grid-column: 1 / -1; }
+.document > iframe { width: 100%; height: 70vh; border: 1px solid var(--rule); background: var(--sheet); }
+.document > img { max-width: 100%; max-height: 100%; }
+.document-missing { color: var(--graphite); }
+
+.skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip:focus { display: inline-block; margin-bottom: var(--s2); }
+
+.masthead {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s4); align-items: baseline;
+  padding-bottom: var(--s4);
+}
+.masthead .needs_review { color: var(--graphite); } /* The bar right below says what to do. */
+.masthead > a { justify-self: start; }
+.masthead > .open-original { justify-self: end; }
+.masthead > :is(h1, .note, .status) { grid-column: 1 / -1; }
+.being-read { padding-bottom: var(--s6); }
+.reading-failed { padding-bottom: var(--s4); }
+.paper .notice { margin-bottom: var(--s4); }
+
+/* As wide as the sheet. The negative margins take back its padding. Every state has the same height: two lines of text
+   fit, and the row of buttons keeps its place. */
+.bar {
+  position: sticky; top: 0; z-index: 1;
+  display: grid; grid-template: "state original" minmax(2lh, auto) "buttons buttons" minmax(var(--control), auto) / minmax(0, 1fr) auto;
+  align-items: center; gap: var(--s1) var(--s4); margin-inline: calc(-1 * var(--s4)); padding: var(--s2) var(--s4);
+  border-block: 1px solid var(--rule); background: var(--sheet);
+}
+@media (height < 30em) { .bar { position: static; } }
+.bar > #state { font-weight: var(--heavy); }
+
+.bar > #state { grid-area: state; }
+.bar > .open-original { grid-area: original; }
+.bar > .buttons { grid-area: buttons; }
+#state > .note { font-weight: var(--regular); }
+.bar .icon, .problems .icon { margin-right: 0.125rem; }
+.blocking > .icon, .problems .blocking, #state.blocking { color: var(--fail); }
+.needs_reason > .icon, .problems .needs_reason, #state.needs_reason { color: var(--reason); }
+.past > .icon { color: var(--graphite); }
+.passed > .icon, #state.passed { color: var(--pass); }
+.by-person { color: var(--pen); }
+
+.text-button {
+  min-height: 1.5rem; padding: 0; border: 0; background: none; color: var(--pen); font-weight: var(--strong);
+  text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; cursor: pointer; transition: color var(--quick);
+}
+.text-button:hover { color: var(--pen-deep); }
+
+.checks { display: grid; gap: var(--s3); padding-block: var(--s4) var(--s8); }
+.checks ul { display: grid; gap: var(--s3); }
+.checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2); }
+.checks li > .icon { margin-top: 0.2em; }
+.checks li a + .note { margin-left: var(--s1); }
+.checks details:not([open]) + details { margin-top: calc(-1 * var(--s2)); }
+.checks summary { width: fit-content; color: var(--graphite); font-size: var(--text-s); cursor: pointer; }
+.checks details ul { padding-top: var(--s3); }
+.checks .passed-checks { gap: var(--s1) var(--s4); font-size: var(--text-s); }
+
+/* Fields */
+
+.fields, .header-fields, .lines { display: grid; gap: var(--s3) var(--s4); }
+.fields { gap: var(--s8); }
+.header-fields, .lines { grid-template-columns: minmax(0, 1fr); }
+.field { min-width: 0; }
+.field > .label { display: block; margin-bottom: var(--s1); font-size: var(--text-s); font-weight: var(--strong); }
+.field .problems, .field .note { margin-top: var(--s2); }
+.field .problems + .note { margin-top: var(--s1); }
+
+/* A border of 2px takes its width from the padding, so nothing moves. */
+.value {
+  --border: 1px;
+  display: block; min-height: var(--control); padding: calc(0.4375rem - var(--border)) calc(var(--s3) - var(--border));
+  border: var(--border) solid transparent; border-radius: var(--radius); overflow-wrap: anywhere;
+}
+.fields :is(.quantity, .unitPrice, .amount, .totals) .value { text-align: right; }
+/* Text outside inputs groups thousands: "9,999,999.99" needs the room. */
+.decided :is(.unitPrice, .amount, .totals) .value { padding-left: 0; }
+.none { color: var(--graphite); }
+
+/* The same box, as a control. */
+.paper :is(input, select, textarea) { width: 100%; border-color: var(--edge); background: var(--sheet); }
+.paper :is(input, select, textarea):hover { border-color: var(--ink); }
+.paper :is(input, select, textarea):focus-visible { position: relative; }
+.paper textarea { resize: vertical; }
+.paper .value.edited { border-color: var(--pen); }
+.paper .value.blocking { --border: 2px; border-color: var(--fail); }
+.paper .value.needs_reason { --border: 2px; border-color: var(--reason); }
+/* Safari ignores the height of its own select, so the box and the arrow are ours. */
+.paper select {
+  appearance: none; padding-right: var(--s8); text-overflow: ellipsis; background-repeat: no-repeat; background-size: 0.3125rem 0.3125rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: right 1.0625rem center, right 0.75rem center;
+}
+@media (forced-colors: active) { .paper select { appearance: auto; } } /* Forced colours remove the arrow. */
+
+.reviewer { padding-bottom: var(--s4); }
+
+.problems { font-size: var(--text-s); }
+/* "Next problem" follows the last message on its line. */
+.problems > div, .problems > div > :last-child { display: inline; }
+
+.lines table { width: 100%; border-spacing: 0; table-layout: fixed; }
+.lines th { padding: var(--s1) var(--s2); color: var(--graphite); font-size: var(--text-s); font-weight: var(--strong); text-align: left; }
+.lines :is(.quantity, .unitPrice, .amount) { text-align: right; }
+.lines td { padding: 0; vertical-align: top; }
+.lines th.amount { padding-right: var(--s3); }
+.lines .sku { width: 5.5rem; }
+.lines .quantity { width: 3.5rem; }
+.lines .unitPrice { width: 6.5rem; }
+.lines .amount { width: var(--amount-col); }
+.lines .remove { width: var(--remove-col); }
+.lines .remove button {
+  display: grid; place-items: center; width: 100%; min-height: var(--control); padding: 0; border: 0; background: none;
+  color: var(--graphite); cursor: pointer; transition: color var(--quick);
+}
+.lines .remove button:hover { color: var(--ink); }
+.lines .button { justify-self: start; }
+.line-notes td { padding: var(--s1) var(--s2) var(--s3); }
+.cell-label { display: none; }
+
+.totals {
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--amount-col); gap: var(--s2) var(--s4); align-items: center;
+  margin-top: calc(var(--s4) - var(--s8)); /* They continue the lines. */
+}
+.totals .label { text-align: right; }
+.totals .label.total { font-weight: var(--strong); }
+.totals .total + .value { font-size: var(--text-total); font-weight: var(--heavy); }
+.totals .notes { grid-column: 1 / -1; text-align: right; }
+.totals .notes:empty { display: none; }
+
+/* A total earns its second line only when the saved amounts add up. */
+.rule { position: relative; grid-column: 2; height: 6px; border-top: 2px solid var(--ink); }
+.rule::after {
+  content: ""; position: absolute; inset: 2px 0 auto; border-top: 2px solid var(--ink); transform: scaleX(0); transform-origin: right;
+}
+.rule.closed::after { transform: none; }
+.rule.closed.settle::after { transition: transform var(--settle); }
+
+.decision { display: grid; gap: var(--s3); margin-top: var(--s8); padding-top: var(--s6); border-top: 1px solid var(--ink); }
+.decision p { white-space: pre-line; }
+.description textarea { display: block; overflow: hidden; resize: none; field-sizing: content; text-wrap: pretty; }
+
+.history { display: grid; gap: var(--s3); padding-top: var(--s8); }
+.history ol { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: ""; }
+.history ol > li { display: grid; grid-template-columns: 0.5rem minmax(0, 1fr); gap: 0 var(--s3); }
+.history ol > li::before { content: ""; width: 0.5rem; height: 0.5rem; margin-top: 0.45rem; border: 1px solid var(--graphite); border-radius: 50%; }
+.history .model::before { border: 0.25rem solid var(--graphite); border-radius: 0; }
+.history .person::before { border: 0.25rem solid var(--pen); }
+.history li ul { padding-top: var(--s1); }
+.history time { grid-column: 2; color: var(--graphite); font-size: var(--text-s); }
+
+@media (width < 40em) {
+  .lines :is(table, tbody, td) { display: block; }
+  .lines thead { display: none; }
+  .lines tbody { padding-bottom: var(--s3); border-bottom: 1px solid var(--rule); }
+  .lines tbody + tbody { padding-top: var(--s3); }
+  .lines tr:not(.line-notes) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); }
+  .lines tr td.description { grid-column: 1 / -1; }
+  .lines tr:not(.line-notes) td { width: auto; border: 0; }
+  .lines tr td.remove { grid-column: 1 / -1; }
+  .lines .remove button {
+    width: auto; min-height: 1.5rem; color: var(--pen); font-size: var(--text-s); font-weight: var(--strong);
+    text-decoration: underline; text-underline-offset: 0.2em;
+  }
+  .lines .line-notes { display: block; }
+  .line-notes td { padding-inline: 0; }
+  .cell-label { display: block; color: var(--graphite); font-size: var(--text-s); }
+}
+
+/* A phone with very large text: one value per row. */
+@media (width < 20em) {
+  .button { white-space: normal; }
+  .bar { grid-template: "state" "original" "buttons" / minmax(0, 1fr); }
+  .lines tr:not(.line-notes), .totals { grid-template-columns: minmax(0, 1fr); }
+  .totals :is(.rule, .notes) { grid-column: 1; }
+}
+
+@media (width >= 40em) {
+  .paper { padding-inline: var(--s6); }
+  .bar {
+    grid-template: "state original buttons" minmax(2.75rem, auto) / minmax(0, 1fr) auto auto;
+    margin-inline: calc(-1 * var(--s6)); padding-inline: var(--s6);
+  }
+  .checks .passed-checks { grid-template-columns: 1fr 1fr; }
+  .document { padding-inline: var(--s6); }
+  .masthead > :is(h1, .note) { grid-column: 1; }
+  .masthead > .status { grid-area: 2 / 2; }
+  .header-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .header-fields > :is(h2, .note) { grid-column: 1 / -1; }
+  .header-fields > .field { grid-column: span 2; }
+  .header-fields > :nth-child(-n + 2 of .field) { grid-column: span 3; }
+  .totals { margin-right: var(--remove-col); }
+  .decided .lines table { width: calc(100% - var(--remove-col)); }
+  /* Only a line under each cell, so that the row reads as a ledger. It belongs to the cell: a long description makes
+     the row higher than the other controls. A problem gets a whole border. */
+  .lines .value { padding-inline: calc(var(--s2) - var(--border)); border-radius: 0; }
+  .lines .amount .value { padding-right: calc(var(--s3) - var(--border)); } /* The same right edge as the totals. */
+  .lines .value:not(.blocking, .needs_reason) { border-color: transparent; }
+  .lines tr:not(.line-notes) td:not(.remove) { border-bottom: 1px solid var(--edge); }
+  .lines tr:not(.line-notes) td:has(.value:hover) { border-color: var(--ink); }
+  .lines tr:not(.line-notes) td:has(.edited) { border-color: var(--pen); }
+  .decided .lines tr:not(.line-notes) td { border-color: var(--rule); }
+  .reviewer { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: 0 var(--s3); align-items: center; }
+  .reviewer > .label { grid-column: 1 / -1; }
+  .reviewer > div > * { margin-top: 0; }
+  .history ol > li { grid-template-columns: 0.5rem minmax(0, 1fr) auto; }
+  .history time { grid-column: auto; }
+}
+
+@media (width >= 68.75em) {
+  .review { display: grid; grid-template-columns: minmax(37rem, min(50%, 45rem)) minmax(0, 1fr); }
+  :is(.masthead, .bar) > .open-original { display: none; }
+  .document { position: sticky; top: 0; height: 100vh; grid-template-columns: 1fr auto; }
+  .document > .open-original { display: inline; }
+  .document > iframe { height: 100%; }
+}
+
+@media (pointer: coarse) {
+  .text-button, .lines .remove button { min-height: var(--control); }
+  .lines .unitPrice { width: 7rem; }
 }

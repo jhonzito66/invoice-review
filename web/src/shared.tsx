@@ -12,9 +12,10 @@ const icons = {
   done: <><circle cx="8" cy="8" r="6.5" /><path d="m5.2 8.2 2 2 3.6-4" /></>,
   rejected: <path fill="currentColor" stroke="none" fillRule="evenodd"
     d="M8 .6a7.4 7.4 0 0 0 0 14.8A7.4 7.4 0 0 0 8 .6zM8 6.8l2.2-2.2 1.2 1.2L9.2 8l2.2 2.2-1.2 1.2L8 9.2l-2.2 2.2-1.2-1.2L6.8 8 4.6 5.8l1.2-1.2z" />,
+  cross: <path d="m3.5 3.5 9 9m0-9-9 9" />,
 }
 
-/** Always beside a word, which carries the meaning. */
+/** Always beside a word, or in a button with a name, which carries the meaning. */
 export const Icon = ({ name }: { name: keyof typeof icons }) => (
   <svg className="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
     {icons[name]}
@@ -69,8 +70,17 @@ export function formatMoney(value: string, currency: string | null): string {
   return value.replace(/(?<!\.\d*)\B(?=(\d{3})+(\.|$))/g, ',')
 }
 
-/** Browser title, header with the mode banner, and the screen itself. */
-export const Page = ({ title, meta, children }: { title: string; meta: Meta | null; children: ReactNode }) => (
+/** "3 Nov 2026, 09:12", in local time. In one call, Safari writes "at" instead of the comma. */
+export function fullTime(iso: string) {
+  const date = new Date(iso)
+  return `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+}
+
+/** "1 problem", "2 problems" */
+export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** Browser title, header with the mode banner, and the screen itself. `aside` goes beside or below the main content. */
+export const Page = ({ title, meta, aside, children }: { title: string; meta: Meta | null; aside?: ReactNode; children: ReactNode }) => (
   <>
     <title>{`${title} - Invoice review`}</title>
     <header className="page-header">
@@ -82,6 +92,6 @@ export const Page = ({ title, meta, children }: { title: string; meta: Meta | nu
         <p className="live"><Icon name="attention" /> Live mode. Files you upload are sent to the Claude API, and each read costs money.</p>
       )}
     </header>
-    <main>{children}</main>
+    {aside ? <div className="review"><main>{children}</main>{aside}</div> : <main>{children}</main>}
   </>
 )
