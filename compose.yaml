@@ -1,11 +1,36 @@
 services:
+  app:
+    build: .
+    init: true # Without it, process 1 ignores a stop signal that comes before the server is ready.
+    stop_grace_period: 280s # The server waits up to 270 seconds for a read that may already be paid for.
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/invoice_review
+      HOST: 0.0.0.0 # Inside the container only: the port is published on 127.0.0.1.
+      # Both come from your shell or .env, or stay unset. The key enters the container only if EXTRACTOR is set.
+      EXTRACTOR:
+      ANTHROPIC_API_KEY: ${EXTRACTOR:+${ANTHROPIC_API_KEY:-}}
+    ports:
+      - 127.0.0.1:${APP_PORT:-3000}:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Not "localhost": wget tries only its IPv6 address, and the server listens on IPv4. A Host other than these two gets 403.
+      test: wget -q -O /dev/null http://127.0.0.1:3000/api/health
+      interval: 5s # No start_interval: Docker older than 25 refuses it.
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
   db:
     image: postgres:17-alpine
+    # The log of a refused query would otherwise quote the row, so the document.
+    command: postgres -c log_error_verbosity=terse
     environment:
       POSTGRES_DB: invoice_review
       POSTGRES_PASSWORD: postgres # local only: the port is published on 127.0.0.1
     ports:
-      - 127.0.0.1:${DB_PORT:-55433}:5432
+      - 127.0.0.1:${DB_PORT:-15433}:5432
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -14,6 +39,7 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+      start_period: 120s # The first start creates the database files, which can take long on a slow disk.
 
 volumes:
   db-data:

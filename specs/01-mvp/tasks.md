@@ -118,7 +118,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Depends on:** T09, T10
 - **Note:** Set `stop_grace_period: 280s` for the app. On SIGTERM the server waits up to 270 seconds for a read that may already be paid for; Compose kills after 10 by default. Start it with `node` directly, so that it gets the signal; a second one ends it at once.
 - **Note:** Set `init: true` for the app: without it, process 1 ignores a signal that comes before the server is ready.
-- **Note:** The health check must call `localhost`: the server refuses any other `Host` with 403.
+- **Note:** The health check must call `127.0.0.1`: the server refuses any other `Host` except `localhost` with 403, and `wget` in Alpine tries only the IPv6 address of `localhost`.
 - **Note:** Set `log_error_verbosity=terse` for PostgreSQL in Compose and test it: its own log can quote a document that it refused.
 
 ### T14 - End-to-end and accessibility tests
@@ -165,6 +165,7 @@ in T01, so later tasks do not touch the lockfile.
 - **Done when:** The first screen explains the project without scrolling; every command was run from a clean clone; AC23 holds; images have alt text; the GIF is under 5 MB.
 - **Depends on:** T15, T17 (or its skip)
 - **Note:** Do not quote the score of the `discount` field alone: 5 of the 6 documents have no discount, so "absent on both sides" makes most of it.
+- **Note:** Quick start: use `http://127.0.0.1:3000` (another program can answer on `localhost`), `APP_PORT=3001 docker compose up` if the port is taken, and `docker compose up --build` after a `git pull`. In live mode the key is visible in `docker inspect`.
 
 ### T20 - Complete the AI workflow document
 - **Files:** `docs/ai-workflow.md`

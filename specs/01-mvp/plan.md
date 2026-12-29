@@ -55,7 +55,7 @@ would add complexity without changing what a successful attack can do. This goes
 
 | Package | Version seen | Where | Why |
 |---|---|---|---|
-| Node.js | 26 (`node:26-slim`) | server | Installed; runs TypeScript directly |
+| Node.js | 26 (`node:26-alpine`) | server | Installed; runs TypeScript directly |
 | PostgreSQL | 17 (`postgres:17-alpine`) | db | |
 | typescript | 7.1.2 | root, dev | Type checking only |
 | oxlint, oxlint-tsgolint | 1.100.0, 7.1.2000 | root, dev | Lint, React and a11y rules, floating promises |

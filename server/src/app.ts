@@ -1,5 +1,7 @@
 import multipart from '@fastify/multipart'
-import fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify'
+import fastifyStatic from '@fastify/static'
+import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify'
+import { join } from 'node:path'
 import pg from 'pg'
 import { invoiceRoutes } from './invoices.ts'
 import { reviewRoutes } from './review.ts'
@@ -8,6 +10,19 @@ import type { Meta } from './schema.ts'
 import { HttpError, maxFileSize } from './upload.ts'
 
 export type Deps = { pool: pg.Pool; samples: Map<string, Sample>; mode: Meta['mode'] }
+
+/** The built web app, from the absolute path of its folder. */
+function webRoutes(app: FastifyInstance, root: string) {
+  app.register(fastifyStatic, {
+    root,
+    wildcard: false, // One route per file found at the start: no other path can reach the disk.
+    setHeaders(reply, path) {
+      // Vite puts a hash of the content in these names. The other files keep the default: ask every time if they changed.
+      if (path.startsWith(join(root, 'assets/'))) reply.header('Cache-Control', 'public, max-age=31536000, immutable')
+    },
+  })
+  app.get('/invoices/:id', (_request, reply) => reply.sendFile('index.html'))
+}
 
 /** What may be logged of an unexpected error. Its message, and "detail" from PostgreSQL, can hold values of an invoice. */
 function loggable(error: Error & { code?: string }) {
@@ -29,7 +44,7 @@ function sendError(error: Error & { statusCode?: number; code?: string }, reques
   return reply.code(500).send({ error: { code: 'internal', message: 'Something went wrong on the server. Try again.' } })
 }
 
-export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = false) {
+export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = false, webRoot?: string) {
   // frameworkErrors: errors before routing, such as a malformed URL. requestTimeout: a client that stops sending is cut off.
   const app = fastify({ logger, frameworkErrors: (...args) => void sendError(...args), requestTimeout: 60_000 })
   app.setErrorHandler(sendError)
@@ -56,5 +71,6 @@ export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = f
   app.register(multipart, { limits: { files: 1, parts: 1, fileSize: maxFileSize } })
   invoiceRoutes(app, deps)
   reviewRoutes(app, deps)
+  if (webRoot) webRoutes(app, webRoot)
   return app
 }
