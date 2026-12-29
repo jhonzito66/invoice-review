@@ -23,6 +23,8 @@ export const test = base.extend<{ server: Server }>({
           // Only these variables: no API key can reach it, so no test can cost money.
           env: { PATH: process.env.PATH, DATABASE_URL: databaseUrl(), PORT: new URL(baseURL!).port, EXTRACTOR: 'recorded' },
         })
+        const started = child
+        process.once('exit', () => started.kill('SIGKILL')) // Also when this start never ends.
         await new Promise<void>((resolve, reject) => {
           const read = (text: Buffer) => {
             log += text
@@ -35,6 +37,7 @@ export const test = base.extend<{ server: Server }>({
         })
       },
       async stop() {
+        if (child.exitCode !== null || child.signalCode !== null) return // It crashed, so no exit event will come.
         const exit = once(child, 'exit')
         child.kill('SIGKILL')
         await exit
