@@ -226,8 +226,9 @@ JSON, except upload and file. Errors: `{ error: { code, message, details? } }`.
   id of the approved invoice. 422 codes: `invalid_request` lists `{ field, message }`; `blocking_checks`, `reason_required` and
   `new_problems` list the failed checks. If the duplicate was approved before the checks ran, it is a blocking check (422), not
   `already_approved`.
-- `seen` has the names of the failed checks that the person was shown. Approval is refused with `new_problems` if another one fails:
-  duplicates, dates and the catalogue can change the checks without a new version.
+- `seen` lists the failed checks that the person was shown: `[{ check, invoiceId? }]`. Approval is refused with `new_problems` if another
+  one fails, or if a duplicate check now points to another invoice: duplicates, dates and the catalogue can change the checks without a new version.
+  Reject takes no `seen`: it takes nothing on trust from the checks, and always has a written reason.
 - A failed duplicate check has the `invoiceId` of the other invoice, for a link: the approved one, or the oldest open one.
 - Lines in route 8: a saved line comes back with its id, a new one has no id and the server gives it one, and a saved id that is
   absent means the line was removed. An unknown or repeated id is a 422. Saved lines keep their order; new ones go to the end.

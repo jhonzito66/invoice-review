@@ -626,6 +626,7 @@ or "we". Angle brackets are values.
 | Changed by somebody else | Show the current values before deciding. |
 | Decided without a reason | Approved. No reason was needed. |
 | Below the buttons | A decision is final. The invoice becomes read-only. |
+| Decided by somebody else, with a typed reason | **\<name\> already \<approved or rejected\> this invoice.** Your reason was not saved: \<reason\> |
 | Stale version | **This invoice changed since you opened it.** Your values are still on screen but not saved. **Open the latest version in a new tab** / **Discard mine and reload** |
 | Changed, nothing unsaved | **This invoice changed since you opened it.** Read the current values, then decide again. **Show the current values** |
 | New problems at approval | **The problems of this invoice changed.** Read them, then decide again. |

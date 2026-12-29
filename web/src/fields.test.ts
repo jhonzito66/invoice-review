@@ -40,6 +40,10 @@ test('corrections: counted as the history does, and recognised once they are sto
   assert.deepEqual(['total', 'lines', 'lines.a.amount', 'lines.b.amount', 'lines.b.sku', 'tax'].filter((path) => isEdited(saved, all, path)),
     ['total', 'lines', 'lines.a.amount', 'lines.b.amount'])
 
+  // An empty value of a removed line. A new line was never saved, so its empty values are not edits.
+  assert.equal(isEdited(saved, all, 'lines.a.sku'), true)
+  assert.equal(isEdited(saved, all, `lines.${added.id}.sku`), false)
+
   assert.equal(isStored(all, saved), false)
   assert.equal(isStored(all, withLines(all, [all.fields.lines[0]!, { ...added, id: 'from-the-server' }])), true)
   assert.equal(isStored(all, withLines(all, [all.fields.lines[0]!, { ...added, id: 'from-the-server', sku: 'other' }])), false)

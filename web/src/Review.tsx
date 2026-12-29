@@ -77,6 +77,9 @@ function Problems({ invoice, values, problems }: ChecksProps) {
   )
 }
 
+/** The same check can find another copy of the invoice. */
+const isSame = (a: CheckResult, b: CheckResult) => a.check === b.check && a.invoiceId === b.invoiceId
+
 function Checks({ problems, ...rest }: ChecksProps) {
   const passed = rest.invoice.checks.filter((check) => check.passed)
   const decided = rest.invoice.decidedAt !== null
@@ -155,6 +158,11 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   const [last, setLast] = useState('')
   const { region, announce } = useAnnouncer()
 
+  /** Somebody else decided, so the typed reason has no place any more. After this person's own decision it is the stored one. */
+  const unsavedReason = ({ decidedAt, decisionReason }: InvoiceDetail) =>
+    (decidedAt && reason.trim() && decisionReason !== reason.trim() ? ` Your reason was not saved: ${reason.trim()}` : '')
+  const lostReason = () => (unsavedReason(latest) ? { message: `${latest.decidedBy} already ${latest.status} this invoice.${unsavedReason(latest)}` } : null)
+
   // Typed back to what it was, or already stored: a save can arrive although its answer was lost.
   const stored = draft !== null && isStored(draft, valuesOf(latest))
   if (draft && (stored || !countChanges(valuesOf(invoice), draft))) {
@@ -164,7 +172,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
   }
   if (stored || (!draft && invoice !== latest && !differs(invoice, latest))) {
     setInvoice(latest)
-    if (invoice.status !== latest.status) setTrouble(null)
+    if (invoice.status !== latest.status) setTrouble(lostReason())
   }
 
   const values = draft ?? valuesOf(invoice)
@@ -195,6 +203,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     known.current = summary
   }, [summary, invoice.fileName, announce])
   useEffect(() => { if (error) announce(error.message) }, [error, announce])
+  useEffect(() => { if (trouble && document.activeElement?.id !== 'notice') announce(trouble.message) }, [trouble, announce])
   useEffect(() => { if (stale && document.activeElement?.id !== 'notice') announce('This invoice changed since you opened it.') }, [stale, announce])
 
   const unsaved = draft !== null
@@ -236,11 +245,12 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
 
   function showLatest() {
     if (busy) return
-    goal.current = 'state'
+    const lost = lostReason()
+    goal.current = lost ? 'notice' : 'state'
     setInvoice(latest)
     setDraft(null)
     setAsked(false)
-    setTrouble(null)
+    setTrouble(lost)
     setRefused({})
   }
 
@@ -302,7 +312,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
       if (!now) replace(shown)
       setInvoice(shown)
       if (code === 'new_problems') return setTrouble({ message })
-      if (code === 'reason_required' && checks.some(({ check }) => !problems.some((problem) => problem.check === check))) {
+      if (code === 'reason_required' && checks.some((check) => !problems.some((problem) => isSame(problem, check)))) {
         return setTrouble({ message: 'The problems of this invoice changed. Read them, then decide again.' })
       }
       if (code === 'reason_required') setRefused({ reason: message })
@@ -328,11 +338,9 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     if (now.decidedAt) {
       const mine = action !== 'retry' && now.status === outcomes[action] && now.decidedBy === reviewer.trim() && (now.decisionReason ?? '') === reason.trim()
       if (mine) goal.current = 'state'
-      else setTrouble({ message: `${notDone[action]} ${now.decidedBy} already ${now.status} it.${reason.trim() && ` Your reason was not saved: ${reason.trim()}`}` })
-    } else if (action === 'retry' && moved) {
-      setInvoice(now)
-      goal.current = 'state'
-    } else if (isBeingRead(now)) setTrouble({ message: 'This invoice changed since you opened it.' })
+      else setTrouble({ message: `${notDone[action]} ${now.decidedBy} already ${now.status} it.${unsavedReason(now)}` })
+    } else if (action === 'retry' && isBeingRead(now)) goal.current = 'state'
+    else if (isBeingRead(now)) setTrouble({ message: 'This invoice changed since you opened it.' })
     else if (!differs(invoice, now)) setTrouble({ message: failed, retry: action })
   }
 
@@ -340,9 +348,10 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     save: () => {
       if (stale) focusOn('notice')
       else if (draft) void send('save', { version: invoice.version, reviewer, ...toSend(values) })
+      else if (trouble?.retry === 'save') setTrouble(null) // It was saved after all: its answer was lost, not the save.
     },
     approve: () => {
-      const seen = problems.map(({ check }) => check)
+      const seen = problems.map(({ check, invoiceId }) => ({ check, invoiceId }))
       if (draft) announce(undecidable)
       else if (stale) focusOn('notice')
       else if (mustFix) focusOn(targets[0]!)
