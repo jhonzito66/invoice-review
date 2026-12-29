@@ -29,41 +29,40 @@ async function upload(file: File) {
 type Job = { name: string; send: () => Promise<unknown> }
 type Result = Job & { error: RequestError | null }
 
-/** Sends jobs one by one. Jobs added meanwhile wait for their turn; `results` holds those since it was last idle. */
+/** Sends jobs one by one. Jobs added meanwhile wait for their turn. `pending` names the one being sent, then those waiting. */
 function useIntake(onResult: (result: Result) => void) {
   const queue = useRef<Job[]>([])
-  const [sending, setSending] = useState<string | null>(null)
+  const [pending, setPending] = useState<string[]>([])
   const [results, setResults] = useState<Result[]>([])
 
   async function add(jobs: Job[], keep: Result[] = []) {
     const idle = queue.current.length === 0
     queue.current.push(...jobs)
+    setPending(queue.current.map(({ name }) => name))
     if (!idle || jobs.length === 0) return
     setResults(keep)
-    for (let job; (job = queue.current[0]); queue.current.shift()) {
-      setSending(job.name)
+    for (let job; (job = queue.current[0]);) {
       const result = { ...job, error: await job.send().then(() => null, (error: RequestError) => error) }
       setResults((all) => [...all, result])
+      queue.current.shift()
+      setPending(queue.current.map(({ name }) => name))
       onResult(result)
     }
-    setSending(null)
   }
-  return { sending, results, add }
+  return { pending, results, add }
 }
 
-/** Refused files. With more than one result, also the accepted ones, so that every file has an answer. */
-const Results = ({ results }: { results: Result[] }) => results.map(({ name, error }, index) => {
-  if (!error) return results.length > 1 && <p key={index} className="note">Added {name}.</p>
+function Refused({ error, about }: { error: RequestError; about?: string }) {
   const existing = (error.details as { id?: string } | undefined)?.id
   return (
-    <Notice key={index} about={name} message={error.message}>
+    <Notice about={about} message={error.message}>
       {existing && <a href={`/invoices/${existing}`}>Open the existing invoice</a>}
     </Notice>
   )
-})
+}
 
-function Upload({ onResult }: { onResult: (result: Result) => void }) {
-  const { sending, results, add } = useIntake(onResult)
+function Upload({ meta, onResult }: { meta: Meta | null; onResult: (result: Result) => void }) {
+  const { pending, results, add } = useIntake(onResult)
   const [dragging, setDragging] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -90,9 +89,17 @@ function Upload({ onResult }: { onResult: (result: Result) => void }) {
       className={dragging ? 'upload dragging' : 'upload'} onDragOver={onDragOver} onDrop={onDrop}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
     >
-      <p><strong>{dragging ? 'Drop to upload' : sending ? `Uploading ${sending}...` : 'Drop an invoice here'}</strong></p>
-      <p className="note" id="upload-hint">PDF, PNG, JPEG or WebP, up to 5 MB</p>
-      <button ref={button} type="button" className="button primary" aria-describedby="upload-hint" onClick={() => input.current?.click()}>
+      <h2>{dragging ? 'Drop to upload' : pending[0] ? `Uploading ${pending[0]}...` : 'Upload an invoice'}</h2>
+      <p className="note" id="upload-hint">Drop it here or choose a file. PDF, PNG, JPEG or WebP, up to 5&nbsp;MB</p>
+      {meta?.mode !== 'live' && (
+        <p className={meta ? 'note' : 'note pending'} id="recorded-hint">
+          Recorded mode reads only the samples. For your own file, you type the values.
+        </p>
+      )}
+      <button
+        ref={button} type="button" className="button primary" onClick={() => input.current?.click()}
+        aria-describedby={meta?.mode === 'recorded' ? 'upload-hint recorded-hint' : 'upload-hint'}
+      >
         Choose a file
       </button>
       <input
@@ -102,8 +109,10 @@ function Upload({ onResult }: { onResult: (result: Result) => void }) {
           event.target.value = '' // Or choosing the same file again would do nothing.
         }}
       />
-      <Results results={results} />
-      {lost.length > 0 && !sending && (
+      {results.map(({ name, error }, index) => (
+        error ? <Refused key={index} about={name} error={error} /> : <p key={index} className="note">Added {name}.</p>
+      ))}
+      {lost.length > 0 && !pending.length && (
         <button
           type="button" className="button"
           onClick={() => {
@@ -111,7 +120,7 @@ function Upload({ onResult }: { onResult: (result: Result) => void }) {
             void add(lost, results.filter((result) => !lost.includes(result)))
           }}
         >
-          Try again
+          Upload again
         </button>
       )}
     </div>
@@ -119,26 +128,35 @@ function Upload({ onResult }: { onResult: (result: Result) => void }) {
 }
 
 function Samples({ onResult }: { onResult: (result: Result) => void }) {
-  const { sending, results, add } = useIntake(onResult)
+  const { pending, results, add } = useIntake(onResult)
+
+  function item([name, label]: typeof samples[number]) {
+    const busy = pending.includes(label)
+    const result = busy ? undefined : results.find((other) => other.name === label)
+    const load = () => add(
+      [{ name: label, send: () => request(`/api/samples/${name}`, { method: 'POST' }) }],
+      results.filter((other) => other.name !== label),
+    )
+    return (
+      <li key={name}>
+        <div>
+          {label}
+          {result && (result.error ? <Refused error={result.error} /> : <p className="note">Added to the list below.</p>)}
+        </div>
+        <button
+          type="button" className="button" aria-label={`Load sample: ${label}`} aria-disabled={busy}
+          onClick={() => { if (!busy) void load() }}
+        >
+          {busy ? 'Loading...' : 'Load'}
+        </button>
+      </li>
+    )
+  }
+
   return (
     <section className="samples">
       <h2>Or try a sample</h2>
-      <ul>
-        {samples.map(([name, label]) => (
-          <li key={name}>
-            {label}
-            <button
-              type="button" className="button" aria-label={`Load sample: ${label}`} aria-disabled={sending === label}
-              onClick={() => {
-                if (sending !== label) void add([{ name: label, send: () => request(`/api/samples/${name}`, { method: 'POST' }) }])
-              }}
-            >
-              {sending === label ? 'Loading...' : 'Load'}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <Results results={results.filter(({ error }) => error)} />
+      <ul>{samples.map(item)}</ul>
     </section>
   )
 }
@@ -156,7 +174,11 @@ const Row = ({ invoice }: { invoice: InvoiceSummary }) => (
   <li>
     <Status status={invoice.status} />
     <a href={`/invoices/${invoice.id}`}>{invoice.supplierName || invoice.fileName}</a>
-    {invoice.invoiceNumber && <span className="number"><span className="visually-hidden">Number </span>{invoice.invoiceNumber}</span>}
+    <div className="details">
+      {invoice.invoiceNumber && <span className="number"><span className="visually-hidden">Number </span>{invoice.invoiceNumber}</span>}
+      {invoice.invoiceNumber && invoice.supplierName && <span className="dot" aria-hidden="true"> · </span>}
+      {invoice.supplierName && <span className="file"><span className="visually-hidden">File </span>{invoice.fileName}</span>}
+    </div>
     {invoice.total && (
       <span className="total">
         <span className="visually-hidden">Total </span>{invoice.currency} {formatMoney(invoice.total, invoice.currency)}
@@ -167,7 +189,7 @@ const Row = ({ invoice }: { invoice: InvoiceSummary }) => (
 )
 
 export function Inbox({ meta }: { meta: Meta | null }) {
-  const { data: invoices, error, reload } = usePolled<InvoiceSummary[]>('/api/invoices', (list) => list.some(isBeingRead))
+  const { data: invoices, error, busy, reload } = usePolled<InvoiceSummary[]>('/api/invoices', (list) => list.some(isBeingRead))
   const { region, announce } = useAnnouncer()
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -185,8 +207,7 @@ export function Inbox({ meta }: { meta: Meta | null }) {
     }
   }, [invoices, announce])
 
-  const problem = error?.message
-  useEffect(() => { if (problem) announce(problem) }, [problem, announce])
+  useEffect(() => { if (error) announce(error.message) }, [error, announce])
 
   function onResult({ name, error }: Result) {
     if (error) announce(`${name}: ${error.message}`)
@@ -201,16 +222,23 @@ export function Inbox({ meta }: { meta: Meta | null }) {
   return (
     <Page title="Inbox" meta={meta}>
       <div className="inbox">
-        <h1>Invoices</h1>
+        <div className="intro">
+          <h1>Invoices</h1>
+          <p>A model reads each invoice. You check it against the original, correct it, then approve or reject it.</p>
+        </div>
         <div className="intake">
-          <Upload onResult={onResult} />
+          <Upload meta={meta} onResult={onResult} />
           <Samples onResult={onResult} />
         </div>
         <section className="received">
           <h2 ref={heading} tabIndex={-1}>Received</h2>
           {error && (
             <div ref={keepFocus}>
-              <Notice message={error.message}><button type="button" className="button" onClick={reload}>Try again</button></Notice>
+              <Notice message={error.message}>
+                <button type="button" className="button" aria-disabled={busy} onClick={() => { if (!busy) reload() }}>
+                  {busy ? 'Trying...' : 'Try again'}
+                </button>
+              </Notice>
             </div>
           )}
           {!invoices && !error && <p className="sheet delayed">Loading invoices...</p>}

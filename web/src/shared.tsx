@@ -6,11 +6,12 @@ const icons = {
   waiting: <circle cx="8" cy="8" r="6.5" />,
   reading: <><circle cx="8" cy="8" r="6.5" /><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" /></>,
   attention: <><path d="M8 1.2 14.8 8 8 14.8 1.2 8z" strokeLinejoin="round" /><path d="M8 5v3.4M8 10.1v1.2" /></>,
-  // The "!" is a hole, so it also shows in forced colours.
+  // In the two solid icons the sign is a hole, so it also shows in forced colours.
   refused: <path fill="currentColor" stroke="none" fillRule="evenodd"
     d="M5 .8h6L15.2 5v6L11 15.2H5L.8 11V5zM7.1 4v5h1.8V4zM7.1 10.4v1.8h1.8v-1.8z" />,
   done: <><circle cx="8" cy="8" r="6.5" /><path d="m5.2 8.2 2 2 3.6-4" /></>,
-  rejected: <><circle cx="8" cy="8" r="6.5" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></>,
+  rejected: <path fill="currentColor" stroke="none" fillRule="evenodd"
+    d="M8 .6a7.4 7.4 0 0 0 0 14.8A7.4 7.4 0 0 0 8 .6zM8 6.8l2.2-2.2 1.2 1.2L9.2 8l2.2 2.2-1.2 1.2L8 9.2l-2.2 2.2-1.2-1.2L6.8 8 4.6 5.8l1.2-1.2z" />,
 }
 
 /** Always beside a word, which carries the meaning. */
@@ -74,8 +75,10 @@ export const Page = ({ title, meta, children }: { title: string; meta: Meta | nu
     <title>{`${title} - Invoice review`}</title>
     <header className="page-header">
       <strong>Invoice review</strong>
-      {meta?.mode === 'recorded' && <p>Recorded mode. Samples replay stored responses. Nothing is sent to an AI provider.</p>}
-      {meta?.mode === 'live' && (
+      {meta?.mode !== 'live' ? (
+        // Until the mode is known, the hidden text keeps its place, so nothing moves.
+        <p className={meta ? undefined : 'pending'}>Recorded mode. Samples replay stored responses. Nothing is sent to an AI provider.</p>
+      ) : (
         <p className="live"><Icon name="attention" /> Live mode. Files you upload are sent to the Claude API, and each read costs money.</p>
       )}
     </header>

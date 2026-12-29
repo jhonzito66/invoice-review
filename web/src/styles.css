@@ -76,6 +76,13 @@ p, li, h1 { overflow-wrap: anywhere; }
 a { color: var(--pen); text-underline-offset: 0.2em; transition: color var(--quick); }
 a:hover { color: var(--pen-deep); }
 
+/* Fingers need larger controls, and iOS zooms into a field with smaller text. */
+@media (pointer: coarse) {
+  :root { --control: 2.75rem; }
+  input, select, textarea { font-size: 1rem; }
+}
+
+.pending { visibility: hidden; }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
@@ -122,10 +129,11 @@ a:hover { color: var(--pen-deep); }
 /* Inbox */
 
 .inbox { display: grid; gap: var(--s4); max-width: 73rem; margin: 0 auto; padding: var(--s4) var(--s4) var(--s12); }
+.intro { display: grid; gap: var(--s1); }
 .intake { display: grid; gap: var(--s6); }
 
 .upload {
-  display: flex; flex-direction: column; align-items: start; justify-content: center; gap: var(--s1);
+  display: flex; flex-direction: column; align-items: start; gap: var(--s1);
   padding: var(--s4); border: 1px dashed var(--edge); border-radius: var(--radius); background: var(--sheet);
 }
 .upload.dragging { border-color: var(--pen); background: var(--pen-wash); }
@@ -133,6 +141,7 @@ a:hover { color: var(--pen-deep); }
 .intake .notice { padding: 0; border: 0; background: none; }
 
 .samples { display: grid; align-content: start; gap: var(--s2); }
+.samples li > div { flex: 1 1 8rem; }
 .samples li {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s4);
   overflow-wrap: break-word;
@@ -147,7 +156,7 @@ p.sheet { padding: var(--s4); }
 
 .received li {
   position: relative; display: grid; column-gap: var(--s4); align-items: baseline;
-  grid-template: "name total" "status time" "number number" / minmax(0, 1fr) auto;
+  grid-template: "name total" "status time" "details details" / minmax(0, 1fr) auto;
   padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); transition: border-color var(--quick);
 }
 .received li:hover, .received li:has(+ li:hover) { border-color: var(--ink); }
@@ -157,7 +166,8 @@ p.sheet { padding: var(--s4); }
 .received a:focus-visible { outline: none; }
 .received a:focus-visible::after { outline: 3px solid var(--pen); outline-offset: -3px; }
 .received li:has(.queued, .processing, .needs_review) a { font-weight: var(--strong); }
-.received .number { grid-area: number; font-size: var(--text-s); }
+.received .details { grid-area: details; font-size: var(--text-s); }
+.received :is(.file, .dot) { color: var(--graphite); }
 .received .total { grid-area: total; text-align: right; }
 .received .time { grid-area: time; color: var(--graphite); font-size: var(--text-s); text-align: right; white-space: nowrap; }
 
@@ -172,13 +182,20 @@ p.sheet { padding: var(--s4); }
 }
 
 @container (width < 16rem) {
-  .received li { grid-template: "name" "total" "status" "number" "time" / minmax(0, 1fr); }
+  .received li { grid-template: "name" "total" "status" "details" "time" / minmax(0, 1fr); }
   .received .total, .received .time { text-align: left; }
 }
 
-@container (width >= 57rem) {
+@container (width >= 36rem) {
+  .received li { grid-template: "status name total" ". details time" / 8.5rem minmax(0, 1fr) auto; }
+}
+
+@container (width >= 66rem) {
   .received li {
-    grid-template: "status name number total time" / 8.5rem minmax(0, 1fr) minmax(0, 10rem) minmax(9rem, auto) 5rem;
+    grid-template: "status name file number total time" / 8.5rem minmax(0, 1fr) minmax(0, 14rem) minmax(0, 8rem) minmax(9rem, auto) 5rem;
   }
-  .received .number { font-size: inherit; }
+  .received .details { display: contents; }
+  .received .dot { display: none; }
+  .received .file { grid-area: file; font-size: var(--text-s); }
+  .received .number { grid-area: number; font-size: var(--text-m); }
 }
