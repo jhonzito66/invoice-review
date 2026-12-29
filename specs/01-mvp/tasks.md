@@ -110,6 +110,7 @@ in T01, so later tasks do not touch the lockfile.
 - **What:** Build the web app, run the server as a non-root user, health checks, ports on `127.0.0.1`, environment pass-through. CI job 2 builds and waits for health.
 - **Done when:** From a clean clone without `.env`, `docker compose up` serves the app in recorded mode; data survives a restart; no key is stored in the image.
 - **Depends on:** T09, T10
+- **Note:** Set `stop_grace_period: 280s` for the app. On SIGTERM the server waits up to 270 seconds for a read that may already be paid for; Compose kills after 10 by default. Start it with `node` directly, so that it gets the signal; a second one ends it at once.
 - **Note:** The health check must call `localhost`: the server refuses any other `Host` with 403.
 - **Note:** Set `log_error_verbosity=terse` for PostgreSQL in Compose and test it: its own log can quote a document that it refused.
 

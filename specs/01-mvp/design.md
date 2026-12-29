@@ -553,6 +553,8 @@ or "we". Angle brackets are values.
 | Invalid key, or another refused request | The Claude API refused the request. Check the server configuration. |
 | Invalid request (400) | The Claude API did not accept the request. The file may be protected or damaged, or the API account may have a problem. |
 | Too long | The document is too long to read automatically. |
+| Interrupted (`interrupted`) | Reading was interrupted on every attempt. |
+| Anything else (`unexpected`) | Something unexpected happened during reading. |
 
 **Saving and deciding**
 
