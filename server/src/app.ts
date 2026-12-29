@@ -2,6 +2,7 @@ import multipart from '@fastify/multipart'
 import fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify'
 import pg from 'pg'
 import { invoiceRoutes } from './invoices.ts'
+import { reviewRoutes } from './review.ts'
 import type { Sample } from './samples.ts'
 import type { Meta } from './schema.ts'
 import { HttpError, maxFileSize } from './upload.ts'
@@ -54,5 +55,6 @@ export function createApp(deps: Deps, logger: FastifyServerOptions['logger'] = f
 
   app.register(multipart, { limits: { files: 1, parts: 1, fileSize: maxFileSize } })
   invoiceRoutes(app, deps)
+  reviewRoutes(app, deps)
   return app
 }

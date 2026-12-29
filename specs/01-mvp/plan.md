@@ -220,6 +220,13 @@ JSON, except upload and file. Errors: `{ error: { code, message, details? } }`.
 
 - Routes 8 to 11 lock the row, check `version` and status `needs_review`, then write and add events in one transaction. Approve
   recomputes the checks inside that transaction and turns the unique violation (`23505`) into a 409 with the other invoice's id.
+- Routes 8 to 11 answer with the same detail as route 6. Their bodies and the `details` of each error are typed in `schema.ts`.
+- 409 codes: `stale_version`, `not_in_review` and `already_read` give the current version and status; `already_approved` gives the
+  id of the approved invoice. 422 codes: `invalid_request` lists `{ field, message }`; `blocking_checks` and `reason_required` list
+  the failed checks. If the duplicate was approved before the checks ran, it is a blocking check (422), not `already_approved`.
+- Lines in route 8: a saved line comes back with its id, a new one has no id and the server gives it one, and a saved id that is
+  absent means the line was removed. An unknown or repeated id is a 422. Saved lines keep their order; new ones go to the end.
+- A save that changes nothing writes nothing: no event, no new version.
 - A hook refuses any non-GET request whose `Origin` does not match `Host`.
   It also refuses every request whose `Host` is not this computer, because a hostile domain can point to 127.0.0.1.
 - A failed extraction leaves `fields` null; the form shows it as empty. The first save creates the fields.

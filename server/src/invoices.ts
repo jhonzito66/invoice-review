@@ -11,12 +11,12 @@ import { checkFile, cleanFileName, contentDisposition, HttpError, tooLarge } fro
 
 const statusFilter = z.object({ status: z.enum(['queued', 'processing', 'needs_review', 'approved', 'rejected']).optional() })
 
-const noFields: Fields = {
+export const noFields: Fields = {
   supplierName: null, supplierTaxId: null, invoiceNumber: null, issueDate: null, dueDate: null, currency: null, lines: [],
   subtotal: null, discount: null, shipping: null, tax: null, total: null,
 }
 
-const notFound = () => new HttpError(404, 'not_found', 'This invoice does not exist.')
+export const notFound = () => new HttpError(404, 'not_found', 'This invoice does not exist.')
 
 /** The id in the path. PostgreSQL would answer a malformed one with an error. */
 export function invoiceId(request: FastifyRequest): string {
@@ -42,6 +42,22 @@ export async function currentChecks(
     others: others.rows,
     today: new Date().toISOString().slice(0, 10),
   })
+}
+
+/** Everything the review screen shows. The caller's transaction must keep the invoice from changing in between. */
+export async function readDetail(client: pg.PoolClient, id: string): Promise<InvoiceDetail> {
+  const { rows: [invoice] } = await client.query(
+    `SELECT id, created_at AS "createdAt", status, version, file_name AS "fileName", file_type AS "fileType",
+       last_error AS "lastError", extraction, extraction_meta AS "extractionMeta", fields, supplier_id AS "supplierId",
+       decided_by AS "decidedBy", decided_at AS "decidedAt", decision_reason AS "decisionReason"
+     FROM invoices WHERE id = $1`, [id])
+  if (!invoice) throw notFound()
+  const { rows: history } = await client.query<HistoryEvent>(
+    `SELECT id, at, actor_type AS "actorType", actor, type, detail FROM audit_events WHERE invoice_id = $1 ORDER BY id`, [id])
+  // A decided invoice keeps the checks as they were. The decision saves them in its event.
+  const decision = history.find(({ type }) => type === 'approved' || type === 'rejected')
+  const checks = (decision?.detail.checks as CheckResult[] | undefined) ?? await currentChecks(client, invoice)
+  return { ...invoice, checks, history }
 }
 
 /** Stores the file and its first history entry in one statement, so in one transaction. */
@@ -133,18 +149,7 @@ export function invoiceRoutes(app: FastifyInstance, { pool, samples, mode }: Dep
     return transaction(pool, async (client) => {
       // One snapshot, so that a decision made meanwhile cannot show in the history but not in the status.
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-      const { rows: [invoice] } = await client.query(
-        `SELECT id, created_at AS "createdAt", status, version, file_name AS "fileName", file_type AS "fileType",
-           last_error AS "lastError", extraction, extraction_meta AS "extractionMeta", fields, supplier_id AS "supplierId",
-           decided_by AS "decidedBy", decided_at AS "decidedAt", decision_reason AS "decisionReason"
-         FROM invoices WHERE id = $1`, [id])
-      if (!invoice) throw notFound()
-      const { rows: history } = await client.query<HistoryEvent>(
-        `SELECT id, at, actor_type AS "actorType", actor, type, detail FROM audit_events WHERE invoice_id = $1 ORDER BY id`, [id])
-      // A decided invoice keeps the checks as they were. The decision saves them in its event.
-      const decision = history.find(({ type }) => type === 'approved' || type === 'rejected')
-      const checks = (decision?.detail.checks as CheckResult[] | undefined) ?? await currentChecks(client, invoice)
-      return { ...invoice, checks, history }
+      return readDetail(client, id)
     })
   })
 
