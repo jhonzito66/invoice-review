@@ -1,0 +1,9 @@
+{
+  "origin": "hand-written",
+  "note": "Written by hand, not by a model. The total is wrong on purpose (the document says 170.64), to show a correction.",
+  "model": "none",
+  "date": "2026-12-29",
+  "stopReason": "end_turn",
+  "text": "{\"supplierName\":\"Pebblewick Office Supplies\",\"supplierTaxId\":\"00-0000001\",\"invoiceNumber\":\"PB-20481\",\"issueDate\":\"2026-11-03\",\"dueDate\":\"2026-12-03\",\"currency\":\"USD\",\"lines\":[{\"sku\":\"PW-100\",\"description\":\"A4 copy paper, 500 sheets\",\"quantity\":\"10\",\"unitPrice\":\"4.20\",\"amount\":\"42.00\"},{\"sku\":\"PW-210\",\"description\":\"Black gel pen, box of 12\",\"quantity\":\"5\",\"unitPrice\":\"8.90\",\"amount\":\"44.50\"},{\"sku\":\"PW-305\",\"description\":\"Desk lamp, adjustable\",\"quantity\":\"2\",\"unitPrice\":\"31.00\",\"amount\":\"62.00\"}],\"subtotal\":\"148.50\",\"discount\":null,\"shipping\":\"9.50\",\"tax\":\"12.64\",\"total\":\"176.64\"}",
+  "usage": null
+}

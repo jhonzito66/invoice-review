@@ -548,9 +548,10 @@ or "we". Angle brackets are values.
 | No stored response | Use this heading instead: "**This file has no recorded response.** Recorded mode only reads the bundled samples. Type the values from the document, or start the app in live mode." |
 | Refusal | The model declined to read this document. |
 | Cut off, not JSON, breaks the schema | The model's answer was incomplete or in the wrong format, so none of it was used. |
-| Rate limit, network, server error | The Claude API could not be reached after 3 tries. |
-| Invalid key or request | The Claude API refused the request. Check the server configuration. |
-| Password or unreadable PDF | The file is protected or damaged. |
+| Rate limit, network, server error | The Claude API could not be reached or was too busy. |
+| Spend limit reached | The Claude API account has reached its spend limit. |
+| Invalid key, or another refused request | The Claude API refused the request. Check the server configuration. |
+| Invalid request (400) | The Claude API did not accept the request. The file may be protected or damaged, or the API account may have a problem. |
 | Too long | The document is too long to read automatically. |
 
 **Saving and deciding**
