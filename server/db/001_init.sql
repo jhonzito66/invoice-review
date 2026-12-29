@@ -38,9 +38,10 @@ CREATE TABLE invoices (
 
   fields jsonb,
   supplier_id int REFERENCES suppliers,
-  -- \s misses the no-break spaces, the soft hyphen and invisible characters, which would let the same number be approved twice.
+  -- Spaces, control characters and everything Unicode calls default-ignorable: nobody sees them, so with them the same number
+  -- could be approved twice. Listed, because \s misses most of them and depends on the locale. Keep key() in matching.ts in step.
   invoice_number_key text GENERATED ALWAYS AS
-    (upper(regexp_replace(fields->>'invoiceNumber', '[\s\u00a0\u00ad\u2007\u200b-\u200f\u202a-\u202f\u2060-\u206f\ufeff]', '', 'g'))) STORED,
+    (upper(regexp_replace(fields->>'invoiceNumber', '[\u0001-\u0020\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]', '', 'g'))) STORED,
   version int NOT NULL DEFAULT 1,
 
   decided_by text,

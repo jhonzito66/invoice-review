@@ -6,8 +6,9 @@ export type Item = { sku: string; description: string }
 /**
  * For names, tax IDs and SKUs: no case, spaces or invisible characters. Empty means there is nothing to read.
  * Never compare invoice numbers with it: invoice_number_key does that, and PostgreSQL upper-cases some letters differently.
+ * It must remove everything the database removes, or a number that is empty for the database would not count as missing.
  */
-export const key = (text: string | null) => (text ?? '').replace(/[\s\p{C}]/gu, '').toUpperCase()
+export const key = (text: string | null) => (text ?? '').replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]/gu, '').toUpperCase()
 
 const same = (a: string | null, b: string | null) => key(a) !== '' && key(a) === key(b)
 
