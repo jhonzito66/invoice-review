@@ -8,12 +8,13 @@ and a person decides**. This page explains how the code keeps those three jobs a
 [spec.md](../specs/01-mvp/spec.md), and the screens are described in [design.md](../specs/01-mvp/design.md).
 
 **What has not been shown yet:** the default mode, `recorded`, calls no model. It replays the stored answers of six invented
-samples, and all six were [typed by hand](../samples/clean/response.json). No live model run has been made in this project yet, so
+samples, and all six were typed by hand (`response.json` in each folder of [samples](../samples)). No live model run has been made in this project yet, so
 nothing here says how well a model reads invoices.
 
 ## Components
 
-One Node.js process and one PostgreSQL database. The process serves the web app and the API, and runs the worker.
+One Node.js process and one PostgreSQL database. The process serves the web app and the API, and runs the
+only worker. Compose does not restart it after a crash.
 
 ```mermaid
 flowchart TB
@@ -43,6 +44,9 @@ flowchart TB
   A key alone changes nothing ([test](../server/test/unit/config.test.ts#L5)).
 - Both modes pass through the same [`validate`](../server/src/extractor.ts#L58) function.
 - [checks.ts](../server/src/checks.ts#L34) has plain functions of the data. They do not call the model.
+- [eval.ts](../server/src/eval.ts#L197) is a second program. It scores the stored answers, and with `--live` it can make paid calls
+  without the worker: at most one per sample, and only with a key and a typed "yes"
+  ([test](../server/test/unit/eval.test.ts#L233)). No live run has been made.
 - [compose.yaml](../compose.yaml) runs the two containers and publishes their ports on `127.0.0.1` only.
 
 ## The life of an invoice
@@ -53,7 +57,7 @@ stateDiagram-v2
   queued --> processing: worker claims it
   processing --> queued: failure that may pass, attempts 1 and 2
   processing --> processing: lease ended, claimed again
-  processing --> needs_review: values read, or reading given up
+  processing --> needs_review: values read, or no more attempts
   needs_review --> needs_review: person saves corrections
   needs_review --> queued: person asks to read again, only while there are no values
   needs_review --> approved: person approves
@@ -88,17 +92,17 @@ sequenceDiagram
   K->>K: check stop reason, parse JSON, validate schema
   alt valid values
     K->>D: values, origin, supplier match, needs_review, "extracted" event
-  else may pass: timeout, 429, 5xx, invalid answer
+  else may pass: timeout, 5xx, invalid answer,<br/>429 except a spend limit
     K->>D: queued again after 30 s, then 2 min, with an error code
-  else refusal, cut-off answer, too many tokens, or third failure
+  else refusal, cut-off answer, too many tokens, invalid key,<br/>rejected request, spend limit, or third failure
     K->>D: needs_review with an error code, "extraction_failed" event
   end
 ```
 
 This is the live path. In recorded mode, the SHA-256 of the file finds the stored answer, and any other file goes to manual entry.
 
-- **What is stored:** the validated values, twice. `extraction` stays as the model gave it, and `fields` is the copy that a person
-  corrects. Origin, model, date and token counts are stored beside them
+- **What is stored:** the validated values, twice. `extraction` is what the model gave plus an id for each line, and the app
+  never changes it. `fields` is the copy that a person corrects. Origin, model, date and token counts are stored beside them
   ([code](../server/src/worker.ts#L101), [test](../server/test/db/worker.test.ts#L84)).
 - **What is not stored:** the text of a failed answer. Only a code remains, such as `refusal`. The log adds the HTTP status, request
   id and token counts ([test](../server/test/db/worker.test.ts#L226)). An attempt that will be
@@ -115,8 +119,10 @@ The design assumes that a document can fool the model completely, and limits wha
   answer format. It has no tools, and it sees no catalogue and no other invoice.
 - The [answer schema](../server/src/schema.ts#L28) has no status, approval or supplier id. One extra key makes
   the whole answer invalid.
-- A test feeds in an answer that **obeyed** the hidden text. The invoice still waits for a person, and the total check fails
-  ([test](../server/test/db/worker.test.ts#L98)).
+- The hidden text in the injection sample asks for a false total and an approval. A
+  [test](../server/test/db/worker.test.ts#L98) feeds in answers that **obeyed** it. With only the false total, the invoice waits for
+  a person and the total check fails. With an added approval, the answer is refused as `invalid_answer`, nothing from it is stored,
+  and the document is read again later.
 
 A wrong value that fits the other values can pass every check. Then only the person can notice it. See
 [ADR 3](decisions/003-model-output-is-untrusted.md).
@@ -189,12 +195,14 @@ erDiagram
   }
 ```
 
-- Two partial unique indexes stop a second approval of the same invoice and a second open copy of the same file. See
+- Two partial unique indexes stop a second approval of the same invoice, and a second copy of the same file unless the first one was
+  rejected. See
   [ADR 2](decisions/002-duplicates-blocked-by-the-database.md).
 - Amounts are strings inside `extraction` and `fields`. See [ADR 4](decisions/004-money-as-integers.md).
 - A [trigger](../server/db/001_init.sql#L87) refuses to change or delete history
-  ([test](../server/test/db/constraints.test.ts#L127)). An event is saved together with its change, or neither is
-  ([test](../server/test/db/review.test.ts#L452)).
+  ([test](../server/test/db/constraints.test.ts#L127)). When a person changes something, the event and the change are saved together, or
+  neither is ([test](../server/test/db/review.test.ts#L452)). The [upload](../server/src/invoices.ts#L65) and the
+  [worker](../server/src/worker.ts#L101) also write both in one transaction.
 - For a hand-written sample, the "extracted" event has the actor type `model` and the name `none`. Its detail says `hand-written`.
 
 ## What is not handled
@@ -204,5 +212,9 @@ erDiagram
 - **A decision is final.** The app cannot reopen an approved or rejected invoice.
 - **The catalogue is a seed file.** An invoice from an unknown supplier can only be rejected, or matched by hand to a known one.
 - **Similar numbers are different numbers.** `AB-12` and `AB12` are not reported as duplicates.
+- **Nothing can be deleted.** The app has no way to delete an invoice, its file or its history. In SQL, the trigger refuses to delete
+  history, and an invoice with history cannot be deleted either. This matters for personal data: the app cannot answer a request to
+  erase it.
+- **Old invoices leave the list.** The [list](../server/src/invoices.ts#L120) has the newest 100 and no further pages.
 - **Volume.** Each process reads one invoice at a time, and files are stored in the database.
 - **Privacy.** Files are stored without encryption by the app. In live mode they are sent to the Claude API.

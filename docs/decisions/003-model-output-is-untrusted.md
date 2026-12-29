@@ -21,11 +21,17 @@ Contain the damage instead of trying to detect the attack. Treat every answer as
 4. **Checks and approval are elsewhere.** The checks run on the server. Only the
    [approve route](../../server/src/review.ts#L134) can approve, and it needs a name.
 
-The [main test](../../server/test/db/worker.test.ts#L98) does not ask if the model resists. It uses an answer
-that **obeyed** the attack, and shows that the invoice still waits for a person.
+The [main test](../../server/test/db/worker.test.ts#L98) does not ask if the model resists. The hidden text asks for a
+false total and an approval, and the test uses answers that **obeyed**:
 
-The API is also asked to follow the schema (structured outputs). The answer is validated again here, because patterns and lengths are
-[not enforced by the API](../../server/src/schema.ts#L5).
+- With only the false total, the invoice waits for a person and the total check fails.
+- With an added approval or supplier id, the answer is refused as `invalid_answer`. Nothing from it is stored, and the document is
+  read again later, up to three attempts.
+
+The API is also asked to follow the schema (structured outputs). The answer is validated again here, because that
+does not cover everything. The API can enforce patterns, but the SDK helper used here moves them into descriptions, so they are only
+hints. The API [does not enforce lengths](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules) at
+all. The SDK's changes are described [here](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/sdk-helpers).
 
 ## Consequences
 
@@ -40,7 +46,7 @@ The API is also asked to follow the schema (structured outputs). The answer is v
 - **Real behaviour is unknown.** The stored answer for the [injection sample](../../samples/injection/response.json) was typed by hand, and
   its own note says that it proves nothing about a model.
 
-[Anthropic's guide](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks) says to put
+**Alternative.** [Anthropic's guide](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks) says to put
 untrusted content in tool results, because the model is trained to doubt instructions there. This app sends the document in a normal
 message: it has no tools, and a made-up tool call would not change what a successful attack can do. The cost is that an attack may
 succeed more often.

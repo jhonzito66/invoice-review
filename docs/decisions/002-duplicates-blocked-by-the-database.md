@@ -28,12 +28,17 @@ A second index does the same for files. The same bytes cannot be uploaded again
 ## Consequences
 
 - **The rule is only as good as the values.** A misread number, or the wrong supplier, is a different invoice for the index. Punctuation
-  counts as well: `AB-12` and `AB12` can both be approved. Removing it could block a valid invoice with no way out.
+  counts as well: `AB-12` and `AB12` can both be approved. If the app ignored
+  punctuation, two different numbers could look the same, and a valid invoice could never be approved.
 - **A reused number is blocked forever.** If a supplier starts its numbers again each year, the second invoice cannot be approved. The
   app has no exception and cannot reopen the first one.
 - **One rule lives in two languages.** SQL builds the key, and [`key`](../../server/src/matching.ts#L11) in TypeScript decides what
-  counts as empty. The test above compares them for every Unicode character they should remove.
+  counts as empty. A [test](../../server/test/db/constraints.test.ts#L87) compares them for every Unicode character
+  they should remove.
 - **An open copy is only a warning.** If it arrives between the checks and the approval, nobody is told. The copy itself is then blocked.
+
+**Alternative.** A unique index on all invoices would be simpler. It lost because two copies could then never be open together, and a
+person could not compare them.
 
 **Choose otherwise when** the business has a better identity for an invoice, such as supplier, number and year: change the index. If an
 exception must be possible, store it as a decision of its own, with a name and a reason. Do not remove the index.
