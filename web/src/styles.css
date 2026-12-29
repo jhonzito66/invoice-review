@@ -1,0 +1,184 @@
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("./fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --sheet: #ffffff;       /* form, inputs, list */
+  --desk: #e8ede9;        /* page behind the sheet and the document */
+  --pen-wash: #e9eff8;    /* drag-over only */
+
+  /* Text and lines */
+  --ink: #18211d;         /* main text */
+  --graphite: #505c56;    /* secondary text, "Model read" */
+  --edge: #75827b;        /* borders of controls */
+  --rule: #c8d1cb;        /* decorative separators only */
+
+  /* Meaning */
+  --pen: #1b4b91;         /* a person: links, primary button, focus, corrected, decided */
+  --pen-deep: #12366c;    /* hover and active of --pen */
+  --fail: #a8231c;        /* must fix, and refused actions */
+  --reason: #774a00;      /* needs a reason, needs review */
+  --pass: #1f6b3f;        /* software check passed */
+
+  /* Type */
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --text-s: 0.8125rem;    /* 13px: labels, notes, times */
+  --text-m: 0.9375rem;    /* 15px: body, inputs */
+  --text-l: 1.0625rem;    /* 17px: h2 */
+  --text-total: 1.25rem;  /* 20px: the total, nothing else */
+  --text-xl: 1.375rem;    /* 22px: h1 */
+  --lh: 1.45;
+  --lh-tight: 1.25;       /* headings */
+  --regular: 400;
+  --strong: 600;          /* labels, buttons, status */
+  --heavy: 650;           /* headings, total, problem count */
+
+  /* Space */
+  --s1: 0.25rem;  --s2: 0.5rem;  --s3: 0.75rem;  --s4: 1rem;
+  --s6: 1.5rem;   --s8: 2rem;    --s12: 3rem;
+
+  /* Shape and motion */
+  --radius: 4px;          /* controls and upload area; the sheet itself is square */
+  --control: 2.25rem;     /* 36px minimum control height */
+  --amount-col: 8.5rem;   /* amount column, shared by lines and totals */
+  --remove-col: 2.5rem;   /* space right of the amounts, shared too */
+  --settle: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --quick: 120ms ease-out;
+}
+
+body { background: var(--desk); color: var(--ink); font: var(--regular) var(--text-m)/var(--lh) var(--font);
+       font-variant-numeric: tabular-nums lining-nums; caret-color: var(--pen); }
+input, select, textarea, button { font: inherit; font-variant-numeric: inherit; color: inherit; }
+::selection { background: var(--pen); color: var(--sheet); }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+html { scroll-padding-block: 7rem 2rem; }   /* the sticky bar never covers the focused field */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Base */
+
+*, ::before, ::after { box-sizing: border-box; }
+body, h1, h2, p, ul { margin: 0; }
+h1, h2 { line-height: var(--lh-tight); font-weight: var(--heavy); text-wrap: balance; }
+h1 { font-size: var(--text-xl); }
+h2 { font-size: var(--text-l); }
+strong { font-weight: var(--strong); }
+/* An empty string, not "none": with "none", VoiceOver no longer calls it a list. */
+ul { padding: 0; list-style: ""; }
+/* File names and values from documents can be one long word. */
+p, li, h1 { overflow-wrap: anywhere; }
+
+a { color: var(--pen); text-underline-offset: 0.2em; transition: color var(--quick); }
+a:hover { color: var(--pen-deep); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* "Loading ..." only when it takes a moment. */
+.delayed { animation: appear 0s 300ms backwards; }
+@keyframes appear { from { visibility: hidden; } }
+
+/* Shared components */
+
+.button {
+  min-height: var(--control); padding: var(--s1) var(--s4); border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--sheet); font-weight: var(--strong); white-space: nowrap; cursor: pointer;
+  transition: color var(--quick), background-color var(--quick), border-color var(--quick);
+}
+.button:hover, .button:active { border-color: var(--ink); }
+.primary { border-color: var(--pen); background: var(--pen); color: var(--sheet); }
+.primary:hover, .primary:active { border-color: var(--pen-deep); background: var(--pen-deep); }
+
+.icon { width: 1rem; height: 1rem; vertical-align: -0.2em; }
+.note { color: var(--graphite); font-size: var(--text-s); }
+
+.status { font-weight: var(--strong); color: var(--graphite); white-space: nowrap; }
+.status > .icon { margin-right: 0.125rem; }
+.status.needs_review { color: var(--reason); }
+.status.approved, .status.rejected { color: var(--pen); }
+
+.notice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2);
+  padding: var(--s4); border: 1px solid var(--fail); background: var(--sheet);
+}
+.notice > .icon { margin-top: 0.2em; color: var(--fail); }
+.notice .button { margin-top: var(--s3); }
+
+/* Page */
+
+.page-header {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s6);
+  padding: var(--s3) var(--s4); color: var(--graphite); font-size: var(--text-s);
+}
+.page-header > strong { color: var(--ink); font-size: var(--text-m); font-weight: var(--heavy); }
+.page-header > .live { color: var(--ink); font-weight: var(--strong); }
+
+/* Inbox */
+
+.inbox { display: grid; gap: var(--s4); max-width: 73rem; margin: 0 auto; padding: var(--s4) var(--s4) var(--s12); }
+.intake { display: grid; gap: var(--s6); }
+
+.upload {
+  display: flex; flex-direction: column; align-items: start; justify-content: center; gap: var(--s1);
+  padding: var(--s4); border: 1px dashed var(--edge); border-radius: var(--radius); background: var(--sheet);
+}
+.upload.dragging { border-color: var(--pen); background: var(--pen-wash); }
+.upload > .button, .upload > .button ~ * { margin-top: var(--s2); }
+.intake .notice { padding: 0; border: 0; background: none; }
+
+.samples { display: grid; align-content: start; gap: var(--s2); }
+.samples li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s4);
+  overflow-wrap: break-word;
+  padding: var(--s1) 0; border-bottom: 1px solid var(--rule);
+}
+
+/* A container, because its rem follows the text size. A media query follows only zoom. */
+.received { container-type: inline-size; display: grid; gap: var(--s3); margin-top: var(--s4); }
+.received > h2 { justify-self: start; }
+.sheet { border-top: 1px solid var(--ink); background: var(--sheet); }
+p.sheet { padding: var(--s4); }
+
+.received li {
+  position: relative; display: grid; column-gap: var(--s4); align-items: baseline;
+  grid-template: "name total" "status time" "number number" / minmax(0, 1fr) auto;
+  padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); transition: border-color var(--quick);
+}
+.received li:hover, .received li:has(+ li:hover) { border-color: var(--ink); }
+.received .status { grid-area: status; }
+.received a { grid-area: name; justify-self: start; }
+.received a::after { content: ""; position: absolute; inset: 0; } /* The whole row is the link. */
+.received a:focus-visible { outline: none; }
+.received a:focus-visible::after { outline: 3px solid var(--pen); outline-offset: -3px; }
+.received li:has(.queued, .processing, .needs_review) a { font-weight: var(--strong); }
+.received .number { grid-area: number; font-size: var(--text-s); }
+.received .total { grid-area: total; text-align: right; }
+.received .time { grid-area: time; color: var(--graphite); font-size: var(--text-s); text-align: right; white-space: nowrap; }
+
+@media (width >= 40em) {
+  .page-header { padding-inline: var(--s6); }
+  .inbox { padding-inline: var(--s6); }
+  .samples ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--s6); }
+}
+
+@media (width >= 60em) {
+  .intake { grid-template-columns: 2fr 3fr; gap: var(--s8); }
+}
+
+@container (width < 16rem) {
+  .received li { grid-template: "name" "total" "status" "number" "time" / minmax(0, 1fr); }
+  .received .total, .received .time { text-align: left; }
+}
+
+@container (width >= 57rem) {
+  .received li {
+    grid-template: "status name number total time" / 8.5rem minmax(0, 1fr) minmax(0, 10rem) minmax(9rem, auto) 5rem;
+  }
+  .received .number { font-size: inherit; }
+}
