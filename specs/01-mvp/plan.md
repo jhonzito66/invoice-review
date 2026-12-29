@@ -285,8 +285,11 @@ is worse. The rules:
 - **Unit** (`server/test/unit`): schema, money, checks, matching, file detection, extractor outcomes with a fake client.
 - **Database** (`server/test/db`): real PostgreSQL, one file at a time. Refuses to run unless the database name ends in `_test`.
   The crash test starts a real child process and kills it.
-- **E2E** (`web/e2e`): recorded mode against the Compose stack, plus accessibility scans.
-- **CI**: job 1 typecheck, lint, unit and database tests with a PostgreSQL service; job 2 Compose build, health check and E2E.
+- **E2E** (`web/e2e`): the real server in recorded mode with the built page and a real PostgreSQL, plus accessibility scans. Each test starts
+  the server on an empty database, so a test can also stop it. Not the Compose stack: its database would be shared between tests.
+  `npm run test:e2e` needs `TEST_DATABASE_URL`, as `npm test` does, and Chromium (`npx playwright install --no-shell chromium`).
+  It makes its own database, `invoice_review_e2e_test`. `E2E_CHANNEL=chrome` uses the installed Google Chrome, and `E2E_PORT` replaces port 3100.
+- **CI**: job 1 typecheck, lint, unit and database tests and E2E with a PostgreSQL service; job 2 Compose build and health check.
   No secrets are configured, so a paid call is impossible.
 
 ## Evidence for docs/ai-workflow.md
@@ -318,7 +321,7 @@ The document is a by-product of the work, not an essay written at the end.
 |---|---|
 | No real recordings until the owner runs T17 | Honest "hand-written" label; T17 comes before README numbers |
 | Real responses differ from hand-written ones and break E2E | E2E asserts behaviour, not exact model text; T17 reruns it |
-| PDF does not render in headless Chromium for screenshots | T14 tries Playwright's full Chromium channel; otherwise screenshots come from a normal browser |
+| PDF does not render in headless Chromium for screenshots | Playwright's full Chromium channel shows it; the small headless one does not |
 | Strict response headers break the browser PDF viewer | T11 checks Chrome, Firefox and Safari, and records the result |
 | TypeScript 7 or oxlint has a gap | Both are dev-only; fall back to TypeScript 6.0.3 |
 | Scope creep | Anything outside the tasks becomes a note, not code |
