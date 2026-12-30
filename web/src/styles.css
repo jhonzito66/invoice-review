@@ -239,8 +239,7 @@ p.sheet { padding: var(--s4); }
   border-block: 1px solid var(--rule); background: var(--sheet);
 }
 @media (height < 30em) { .bar { position: static; } }
-.bar > #state { font-weight: var(--heavy); }
-.bar > #state { grid-area: state; justify-self: start; }
+.bar > #state { grid-area: state; justify-self: start; font-weight: var(--heavy); }
 .bar > .open-original { grid-area: original; }
 .bar > .buttons { grid-area: buttons; }
 #state > .note { font-weight: var(--regular); }

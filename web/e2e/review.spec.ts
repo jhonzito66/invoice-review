@@ -47,6 +47,18 @@ test('AC20: a sample is read, corrected, approved with a reason, and its history
   await expect(row).toContainText('USD 170.64')
 })
 
+test('an answer recorded from the model is shown as read by the model', async ({ page, request }) => {
+  const invoice = await add(request, 'clean')
+  await save(request, invoice, { total: '1.00' })
+  await page.route(`**/api/invoices/${invoice.id}`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, body: (await response.text()).replaceAll('"hand-written"', '"recorded"') })
+  })
+  await open(page, invoice)
+  await expect(page.getByText('Corrected. Model read: 1,284.00')).toBeVisible()
+  await expect(history(page).nth(1)).toHaveText(/^Model read the invoice \(recorded response/)
+})
+
 test('a rejection needs a reason', async ({ page, request }) => {
   const invoice = await add(request, 'wrong-total')
   await open(page, invoice)

@@ -296,7 +296,7 @@ Invoice review            Recorded mode. Samples replay stored responses. Nothin
   A model reads each invoice. You check it against the original, correct it, then ...
   +- - - - - - - - - - - - - - -+   Or try a sample
   | Upload an invoice           |   Clean invoice       [Load]   Messy photo      [Load]
-  | Drop it here or choose ...  |   Added to the list below.
+  | Drop it here or choose ...  |   Added to the ... Open it     A creased paper ...
   | Recorded mode reads only ...|   Wrong total         [Load]   Duplicate        [Load]
   | [Choose a file]             |   Hidden instructions [Load]   Two pages, EUR   [Load]
   +- - - - - - - - - - - - - - -+
@@ -645,11 +645,12 @@ or "we". Angle brackets are values.
 
 ## Signature moment: the total closes
 
-The README GIF shows one problem traced, compared, corrected, checked and decided by a person. Capture at 1280 x 800, about 15 s, under 5 MB,
+The README GIF shows one problem traced, compared, corrected, checked and decided by a person. Capture at 1000 px wide, about 20 s, under 5 MB,
 natural pointer speed, no zooms or captions. Use the image sample: it renders as `<img>`, so the capture does not depend on a PDF viewer.
 
 | Time | On screen |
 |---|---|
+| Before 0 s | Load the sample in the Inbox and open it |
 | 0 s | Review of `messy-photo`. Bar: "1 problem to review". The photo is beside the form |
 | 2 s | Click **Go to problem**. The page scrolls to Total; the focus ring is on 176.64. One rule under it. The message gives both amounts and the difference |
 | 5 s | Type 170.64, as on the photo. Border turns pen. Note: "**Edited.** Sample response: 176.64". Bar: "1 unsaved change" |
@@ -682,6 +683,8 @@ no code, asset, palette or layout is copied.
 The double rule comes from bookkeeping practice, not from a product.
 
 ## Checklist for the UI review (T15)
+
+The boxes stay open here because no item was covered completely on every state and device. The PR of T15 says what was checked and what was not.
 
 **Hierarchy**
 - [ ] Squint test on Review: the first thing seen is the problem count, then the failed field.

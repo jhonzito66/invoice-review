@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { add, button, comeBack, decide, decision, expect, open, save, test, total } from './app.ts'
+import { add, button, comeBack, decide, decision, expect, file, open, save, test, total } from './app.ts'
 
 /** Soft: one run lists the findings of every state. */
 async function scan(page: Page, state: string) {
@@ -26,6 +26,10 @@ for (const width of [1440, 360]) {
       await button(page, 'Load sample: Clean invoice').click()
       await expect(page.getByText('Already in the list. Open it')).toBeVisible()
       await scan(page, 'list, and a sample that was there before')
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Choose a file').click()])
+      await chooser.setFiles({ ...file('letter.pdf'), buffer: Buffer.from('not a PDF') })
+      await expect(page.getByText('This is not a PDF, PNG, JPEG or WebP file.', { exact: true })).toBeVisible()
+      await scan(page, 'a refused file')
     })
 
     test('Review', async ({ page, request }) => {

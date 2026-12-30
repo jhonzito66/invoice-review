@@ -174,7 +174,7 @@ function Samples({ onResult }: { onResult: (result: Result) => void }) {
         </div>
         <button
           type="button" className="button" aria-label={`Load sample: ${label}`} aria-disabled={busy}
-          // The second click of a double-click would find the sample already loaded, and report that as a problem.
+          // The second click of a double-click would find the sample already loaded, and hide that it was just added.
           onClick={(event) => { if (!busy && event.detail <= 1) void load() }}
         >
           {busy ? 'Loading...' : 'Load'}
@@ -244,7 +244,8 @@ export function Inbox({ meta }: { meta: Meta | null }) {
 
   function onResult({ name, error }: Result) {
     if (error) announce(`${name}: ${error.message}`)
-    else reload()
+    // The answer that stored the file may have been lost, so the list may not show it yet.
+    if (!error || error.code === 'same_file') reload()
   }
 
   // The notice leaves by itself. If its button has focus then, the focus would be lost.

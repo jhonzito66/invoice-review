@@ -181,7 +181,7 @@ Each has an automated test unless marked (manual).
 - AC13. Updating or deleting a history entry is refused.
 
 **Review**
-- AC14. After a correction, the screen and history show the model's value, the person's value, the name and the time.
+- AC14. After a correction, the screen and history show the model's value (or the sample response's, if a person wrote it), the person's value, the name and the time.
 - AC15. Approval is refused by the API, not only by the UI, when a blocking check fails or a required reason is missing.
 - AC16. A save or decision based on an old version returns 409 and loses nothing the person typed.
 

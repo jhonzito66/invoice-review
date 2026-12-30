@@ -25,6 +25,20 @@ test('a loaded sample links to its invoice, also when it was there before', asyn
   await expect(page.getByRole('heading', { name: 'Quillmere Coffee Roasters Ltd' })).toBeVisible()
 })
 
+test('a sample whose answer was lost is in the list after the next try', async ({ page }) => {
+  await page.route('**/api/samples/clean', async (route) => {
+    await route.fetch()
+    await route.abort()
+  }, { times: 1 })
+  await page.goto('/')
+  await button(page, 'Load sample: Clean invoice').click()
+  await expect(page.getByRole('listitem').getByText('The server is not responding.')).toBeVisible()
+  await expect(page.getByText('No invoices yet.')).toBeVisible()
+  await button(page, 'Load sample: Clean invoice').click()
+  await expect(page.getByRole('listitem').getByText('Already in the list.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Quillmere Coffee Roasters Ltd' })).toBeVisible()
+})
+
 test('several files at once each get a result', async ({ page }) => {
   await page.goto('/')
   const files = [file('march.pdf'), { ...file('letter.pdf'), buffer: Buffer.from('not a PDF') }]
