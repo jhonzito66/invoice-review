@@ -22,6 +22,8 @@ approve anything.**
 
 TypeScript, React, Fastify, PostgreSQL, Claude API, Docker, GitHub Actions.
 
+**Documentation:** [Architecture](docs/architecture.md) · [Decisions](docs/decisions) · [Spec](specs/01-mvp/spec.md) · [Plan](specs/01-mvp/plan.md) · [Design guide](specs/01-mvp/design.md) · [AI workflow](docs/ai-workflow.md)
+
 <img src="docs/media/review.gif" width="880" alt="A creased photo of an invoice is loaded and opened next to its form. The check says the amounts add up to 170.64 but the total is 176.64. The reviewer corrects the total to match the photo, all checks pass, and the invoice is approved.">
 
 *The real app with the same sample.*
