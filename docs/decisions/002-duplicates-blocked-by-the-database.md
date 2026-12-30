@@ -19,7 +19,7 @@ for approved invoices**. Two copies can be open, but PostgreSQL refuses the seco
 - Two [checks](../../server/src/checks.ts#L171) tell the person early. An approved copy blocks approval. An open copy
   needs a written reason.
 - If two approvals race, the code [turns the database error into a 409](../../server/src/review.ts#L108) with the id of the
-  approved invoice. The [test](../../server/test/db/review.test.ts#L366) holds both approvals after their
+  approved invoice. The [test](../../server/test/db/review.test.ts#L369) holds both approvals after their
   checks, then releases them together: one is approved, and the other still needs review.
 
 A second index does the same for files. The same bytes cannot be uploaded again
@@ -35,7 +35,9 @@ A second index does the same for files. The same bytes cannot be uploaded again
 - **One rule lives in two languages.** SQL builds the key, and [`key`](../../server/src/matching.ts#L11) in TypeScript decides what
   counts as empty. A [test](../../server/test/db/constraints.test.ts#L87) compares them for every Unicode character
   they should remove.
-- **An open copy is only a warning.** If it arrives between the checks and the approval, nobody is told. The copy itself is then blocked.
+- **An open copy is only a warning.** The warning names one copy, the oldest. Approval is refused if it now names a different copy than
+  the person saw. If one more copy arrives while the first is still open, or a copy arrives between the checks and the approval,
+  nobody is told. Once this invoice is approved, the other copies cannot be.
 
 **Alternative.** A unique index on all invoices would be simpler. It lost because two copies could then never be open together, and a
 person could not compare them.
