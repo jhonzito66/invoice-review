@@ -38,6 +38,7 @@ If a review found nothing, the row says so.
 | T11, T12 | [PR 15](https://github.com/jhonzito66/invoice-review/pull/15) | After somebody else's change, a person could approve values they had never seen. A second review found two more ways | Fixed | Firefox, Safari, a real phone, screen readers |
 | T18 | [PR 16](https://github.com/jhonzito66/invoice-review/pull/16) | Crash recovery assumed a second worker that Compose does not start; six more rows of wrong or missing statements | Fixed | How GitHub renders the diagrams |
 | T14 | [PR 17](https://github.com/jhonzito66/invoice-review/pull/17) | A server crash during a test lost the server log; a start that never ends could leave a process behind; two runs on one PostgreSQL erase each other's data | Two fixed, the last one accepted | Firefox, Safari, a real phone, screen readers |
+| T15 | [PR 18](https://github.com/jhonzito66/invoice-review/pull/18) | The screen said "Model read" for sample answers that a person had typed. A phone without a PDF viewer had no link to the document. The code review found a list that did not show an invoice that was already there | Fixed | Safari, Firefox, a real phone, screen readers |
 
 The design guide ([PR 3](https://github.com/jhonzito66/invoice-review/pull/3)) and the first version of this log ([PR 8](https://github.com/jhonzito66/invoice-review/pull/8)) had no separate review.
 

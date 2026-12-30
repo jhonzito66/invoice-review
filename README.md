@@ -3,7 +3,11 @@
 A web app where a language model reads a supplier invoice, plain code checks the sums, and a person decides. The model can
 never approve anything.
 
-<!-- GIF -->
+**Stack:** TypeScript, React, Fastify, PostgreSQL, Claude API, Docker, GitHub Actions.
+
+<img src="docs/media/review.gif" width="1000" alt="A creased photo of an invoice is loaded and opened next to its form. The check says the amounts add up to 170.64 but the total is 176.64. The reviewer corrects the total to match the photo, all checks pass, and the invoice is approved.">
+
+*The real app with a sample. The photo is simulated, and the first answer was written by hand with this mistake in it.*
 
 ## The problem
 
@@ -25,7 +29,6 @@ is lost on wrong payments.
 The page also protects the person from approving something they have not seen. If somebody else changes the invoice, the
 decision is refused, and the page offers the current values. If a new problem appeared, the person sees it before deciding again.
 
-**Stack:** TypeScript, React, Fastify, PostgreSQL, Claude API, Docker, GitHub Actions.
 See [architecture](docs/architecture.md) for the diagrams and the data model.
 
 ## Quick start
