@@ -20,8 +20,8 @@ Commits written by an agent carry a `Co-Authored-By` line.
 
 ## Tools and skills
 
-The owner set up this workflow in Claude Code before the project: one command that runs the steps, and one agent for each role. Most of them load a
-skill, a file of instructions for one kind of work.
+The owner set up this workflow in Claude Code before the project: one command that runs the steps, and agents for the
+spec, the code and the reviews. A general agent did the design. Most agents load a skill, a file of instructions for one kind of work.
 
 | Step | Agent | Skill or format | What it adds |
 |---|---|---|---|
@@ -29,7 +29,7 @@ skill, a file of instructions for one kind of work.
 | Build | Implementer | [ponytail](https://github.com/DietrichGebert/ponytail) | The smallest change that solves the whole task |
 | Code review | Reviewer, never the author | ponytail-review | Looks for errors, security problems, missing tests and code that nobody needs |
 | Design and UI review | Designer and UI reviewer | [impeccable](https://github.com/pbakaus/impeccable) | Layout, states, wording and accessibility of the screens |
-| Claude API code | Implementer and reviewer | claude-api, from Anthropic | The current documentation in place of memory |
+| Claude API code | Implementer and reviewer | claude-api, from Anthropic | Reference documentation, so the agent does not rely on memory |
 
 The skills are the work of their authors, not part of this repository. Spec Kit gave the format; its command line tool was not used.
 
