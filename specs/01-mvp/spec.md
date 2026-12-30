@@ -70,7 +70,8 @@ reason, so that a person can type the data, try again or reject it. No invoice g
 3. The worker reads the invoice, validates the answer, matches the supplier, and moves it to "Needs review".
 4. **Review.** The original is on one side, the fields on the other. Failed checks are listed at the top, and each links to its
    field. The field says what is wrong in words, not only with colour.
-5. The person corrects a field and saves. Checks run again on the server. The field keeps showing "Model read: ...".
+5. The person corrects a field and saves. Checks run again on the server. The field keeps showing "Model read: ...",
+   or "Sample response: ..." for a hand-written sample.
 6. The person enters their name and approves. If a check still fails but may be overridden, a written reason is required.
 7. The invoice becomes read-only, showing the decision, the checks as they stood at that moment, and the full history.
 
@@ -180,7 +181,7 @@ Each has an automated test unless marked (manual).
 - AC13. Updating or deleting a history entry is refused.
 
 **Review**
-- AC14. After a correction, the screen and history show the model's value, the person's value, the name and the time.
+- AC14. After a correction, the screen and history show the model's value (or the sample response's, if a person wrote it), the person's value, the name and the time.
 - AC15. Approval is refused by the API, not only by the UI, when a blocking check fails or a required reason is missing.
 - AC16. A save or decision based on an old version returns 409 and loses nothing the person typed.
 

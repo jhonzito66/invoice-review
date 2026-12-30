@@ -9,7 +9,7 @@ import {
 } from './fields.ts'
 import { FieldsForm, levels, ProblemText, Refusal } from './FieldsForm.tsx'
 import { failureText, History, originText } from './History.tsx'
-import { count, fullTime, Icon, isBeingRead, Notice, Page, Status, statuses, useAnnouncer } from './shared.tsx'
+import { count, fullTime, Icon, isBeingRead, NotFound, Notice, Page, Status, statuses, useAnnouncer } from './shared.tsx'
 
 const checkNames: Record<CheckResult['check'], string> = {
   required: 'Required fields', currency: 'Currency and decimals', known_supplier: 'Supplier is in the catalogue',
@@ -420,7 +420,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
       return (
         <>
           <p id="state" tabIndex={-1} className="by-person">
-            {stale ? 'This invoice changed. Save is unavailable.' : <>{changes} <span className="note">Checks are from the last save.</span></>}
+            {stale ? 'This invoice changed. See the message above.' : <>{changes} <span className="note">Checks are from the last save.</span></>}
           </p>
           <div key="unsaved" className="buttons">
             <button type="submit" form="fields" className="button primary" aria-disabled={busy !== null || stale} aria-describedby={stale ? 'notice' : undefined}>
@@ -436,7 +436,7 @@ function Loaded({ latest, meta, polled: { error, busy: polling, reload, replace 
     return (
       <>
         <p id="state" tabIndex={-1} className={look.className}><Icon name={look.icon} /> {summary}</p>
-        {!decided && (
+        {decided ? <div className="buttons"><a className="text-button" href="/">All invoices</a></div> : (
           <div key="saved" className="buttons">
             {targets.length > 0 && (
               <button type="button" className="button" onClick={() => goNext(last)}>
@@ -561,13 +561,13 @@ export function Review({ id, meta }: { id: string; meta: Meta | null }) {
   const polled = usePolled<InvoiceDetail>(`/api/invoices/${id}`, isBeingRead)
   const { data, error, busy, reload } = polled
   if (data && meta) return <Loaded latest={data} meta={meta} polled={polled} />
+  if (error?.status === 404) return <NotFound message="This invoice does not exist." meta={meta} />
   return (
     <Page title="Invoice" meta={meta}>
       <div className={error ? 'inbox' : 'inbox delayed'}>
         <a href="/">All invoices</a>
         <h1>Invoice</h1>
-        {!error ? <p>Loading invoice...</p>
-          : error.status === 404 ? <Notice message="This invoice does not exist." /> : <Unreachable message={error.message} busy={busy} reload={reload} />}
+        {error ? <Unreachable message={error.message} busy={busy} reload={reload} /> : <p>Loading invoice...</p>}
       </div>
     </Page>
   )

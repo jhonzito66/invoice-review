@@ -209,6 +209,7 @@ p.sheet { padding: var(--s4); }
 .paper { padding: var(--s4) var(--s4) var(--s12); background: var(--sheet); }
 .document { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s4); }
 .document > .open-original { display: none; }
+.document:has(> .document-missing) > .open-original { display: inline; justify-self: start; }
 .document > :is(iframe, img, .document-missing) { grid-column: 1 / -1; }
 .document > iframe { width: 100%; height: 70vh; border: 1px solid var(--rule); background: var(--sheet); }
 .document > img { max-width: 100%; max-height: 100%; }
@@ -238,9 +239,7 @@ p.sheet { padding: var(--s4); }
   border-block: 1px solid var(--rule); background: var(--sheet);
 }
 @media (height < 30em) { .bar { position: static; } }
-.bar > #state { font-weight: var(--heavy); }
-
-.bar > #state { grid-area: state; }
+.bar > #state { grid-area: state; justify-self: start; font-weight: var(--heavy); }
 .bar > .open-original { grid-area: original; }
 .bar > .buttons { grid-area: buttons; }
 #state > .note { font-weight: var(--regular); }
@@ -253,7 +252,8 @@ p.sheet { padding: var(--s4); }
 
 .text-button {
   min-height: 1.5rem; padding: 0; border: 0; background: none; color: var(--pen); font-weight: var(--strong);
-  text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; cursor: pointer; transition: color var(--quick);
+  text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; align-content: center; cursor: pointer;
+  transition: color var(--quick);
 }
 .text-button:hover { color: var(--pen-deep); }
 
@@ -263,9 +263,10 @@ p.sheet { padding: var(--s4); }
 .checks li > .icon { margin-top: 0.2em; }
 .checks li a + .note { margin-left: var(--s1); }
 .checks details:not([open]) + details { margin-top: calc(-1 * var(--s2)); }
-.checks summary { width: fit-content; color: var(--graphite); font-size: var(--text-s); cursor: pointer; }
+.checks summary { width: fit-content; padding-block: 0.1875rem; color: var(--graphite); font-size: var(--text-s); cursor: pointer; }
 .checks details ul { padding-top: var(--s3); }
 .checks .passed-checks { gap: var(--s1) var(--s4); font-size: var(--text-s); }
+.passed-checks li > .icon { margin-top: 0.1em; }
 
 /* Fields */
 
@@ -286,6 +287,9 @@ p.sheet { padding: var(--s4); }
 .fields :is(.quantity, .unitPrice, .amount, .totals) .value { text-align: right; }
 /* Text outside inputs groups thousands: "9,999,999.99" needs the room. */
 .decided :is(.unitPrice, .amount, .totals) .value { padding-left: 0; }
+/* No box to align with any more: the value sits under its label. */
+.decided .header-fields .value { min-height: 0; padding: 0; border: 0; }
+.decided .header-fields .label { color: var(--graphite); }
 .none { color: var(--graphite); }
 
 /* The same box, as a control. */
@@ -349,6 +353,7 @@ p.sheet { padding: var(--s4); }
 
 .decision { display: grid; gap: var(--s3); margin-top: var(--s8); padding-top: var(--s6); border-top: 1px solid var(--ink); }
 .decision p { white-space: pre-line; }
+#decision { justify-self: start; }
 .description textarea { display: block; overflow: hidden; resize: none; field-sizing: content; text-wrap: pretty; }
 
 .history { display: grid; gap: var(--s3); padding-top: var(--s8); }
@@ -428,5 +433,6 @@ p.sheet { padding: var(--s4); }
 
 @media (pointer: coarse) {
   .text-button, .lines .remove button { min-height: var(--control); }
+  .checks summary { padding-block: 0.75rem; }
   .lines .unitPrice { width: 7rem; }
 }

@@ -4,7 +4,7 @@ import type { Meta } from '../../server/src/schema.ts'
 import { usePolled } from './api.ts'
 import { Inbox } from './Inbox.tsx'
 import { Review } from './Review.tsx'
-import { Notice, Page } from './shared.tsx'
+import { NotFound } from './shared.tsx'
 import './styles.css'
 
 // A file dropped outside the upload area would replace the app with that file.
@@ -24,14 +24,7 @@ function App() {
   if (location.pathname === '/') return <Inbox meta={meta} />
   const id = /^\/invoices\/([^/]+)\/?$/.exec(location.pathname)?.[1]
   if (id) return <Review id={id} meta={meta} />
-  return (
-    <Page title="Not found" meta={meta}>
-      <div className="inbox">
-        <h1>Not found</h1>
-        <Notice message="This page does not exist."><a href="/">All invoices</a></Notice>
-      </div>
-    </Page>
-  )
+  return <NotFound message="This page does not exist." meta={meta} />
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

@@ -10,6 +10,35 @@ test('the samples on screen are the ones the server has', async ({ page, request
   await expect(page.getByText('Added to the list below.')).toHaveCount(samples.length)
 })
 
+test('a loaded sample links to its invoice, also when it was there before', async ({ page }) => {
+  await page.goto('/')
+  const sample = page.getByRole('listitem').filter({ has: button(page, 'Load sample: Clean invoice') })
+  const link = sample.getByRole('link', { name: 'Open it (Clean invoice)' })
+  await expect(sample).toContainText('Everything adds up.')
+  await sample.getByRole('button').click()
+  await expect(sample).toContainText('Added to the list below.')
+  const href = await link.getAttribute('href')
+  await sample.getByRole('button').click()
+  await expect(sample).toContainText('Already in the list.')
+  await expect(link).toHaveAttribute('href', href!)
+  await link.click()
+  await expect(page.getByRole('heading', { name: 'Quillmere Coffee Roasters Ltd' })).toBeVisible()
+})
+
+test('a sample whose answer was lost is in the list after the next try', async ({ page }) => {
+  await page.route('**/api/samples/clean', async (route) => {
+    await route.fetch()
+    await route.abort()
+  }, { times: 1 })
+  await page.goto('/')
+  await button(page, 'Load sample: Clean invoice').click()
+  await expect(page.getByRole('listitem').getByText('The server is not responding.')).toBeVisible()
+  await expect(page.getByText('No invoices yet.')).toBeVisible()
+  await button(page, 'Load sample: Clean invoice').click()
+  await expect(page.getByRole('listitem').getByText('Already in the list.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Quillmere Coffee Roasters Ltd' })).toBeVisible()
+})
+
 test('several files at once each get a result', async ({ page }) => {
   await page.goto('/')
   const files = [file('march.pdf'), { ...file('letter.pdf'), buffer: Buffer.from('not a PDF') }]

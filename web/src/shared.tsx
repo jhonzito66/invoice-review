@@ -95,3 +95,12 @@ export const Page = ({ title, meta, aside, children }: { title: string; meta: Me
     {aside ? <div className="review"><main>{children}</main>{aside}</div> : <main>{children}</main>}
   </>
 )
+
+export const NotFound = ({ message, meta }: { message: string; meta: Meta | null }) => (
+  <Page title="Not found" meta={meta}>
+    <div className="inbox">
+      <h1>Not found</h1>
+      <Notice message={message}><a href="/">All invoices</a></Notice>
+    </div>
+  </Page>
+)
