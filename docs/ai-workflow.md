@@ -9,7 +9,8 @@ happened. Every log entry links to its evidence.
    See the answers in [spec.md](../specs/01-mvp/spec.md#open-questions).
 2. **One task, one branch, one PR.** An agent implements one task from [tasks.md](../specs/01-mvp/tasks.md) with the smallest
    change that meets its "Done when". The project rules are in [CLAUDE.md](../CLAUDE.md).
-3. **Separate review.** A different agent reviews each code change. The log names the exceptions. Its findings go on the PR as comments marked as written by an agent.
+3. **Separate review.** A different agent reviews each pull request with code. The log names the exceptions. Fixes made after a
+   review were not always reviewed again. The findings go on the PR as comments marked as written by an agent.
 4. **UI review.** Changed screens get their own review.
 5. **Verification.** Typecheck, lint and tests run locally and in CI. The PR states what was not verified.
 6. **Merge.** The orchestrating agent may merge a reviewed PR with passing checks. The rule is in
@@ -38,7 +39,9 @@ If a review found nothing, the row says so.
 | T11, T12 | [PR 15](https://github.com/jhonzito66/invoice-review/pull/15) | After somebody else's change, a person could approve values they had never seen. A second review found two more ways | Fixed | Firefox, Safari, a real phone, screen readers |
 | T18 | [PR 16](https://github.com/jhonzito66/invoice-review/pull/16) | Crash recovery assumed a second worker that Compose does not start; six more rows of wrong or missing statements | Fixed | How GitHub renders the diagrams |
 | T14 | [PR 17](https://github.com/jhonzito66/invoice-review/pull/17) | A server crash during a test lost the server log; a start that never ends could leave a process behind; two runs on one PostgreSQL erase each other's data | Two fixed, the last one accepted | Firefox, Safari, a real phone, screen readers |
-| T15 | [PR 18](https://github.com/jhonzito66/invoice-review/pull/18) | The screen said "Model read" for sample answers that a person had typed. A phone without a PDF viewer had no link to the document. The code review found a list that did not show an invoice that was already there | Fixed | Safari, Firefox, a real phone, screen readers |
+| T15 | [PR 18](https://github.com/jhonzito66/invoice-review/pull/18) | The screen said "Model read" for sample answers that a person had typed. A phone without a PDF viewer had no link to the document. The code review found a list that did not show an invoice that was already there | Fixed | Safari, Firefox, a real phone, screen readers; the "Model read" label with a real model answer; the last fixes had no second review |
+
+T17, the run with the real model, has not been done. T19 is the pull request that added the README.
 
 The design guide ([PR 3](https://github.com/jhonzito66/invoice-review/pull/3)) and the first version of this log ([PR 8](https://github.com/jhonzito66/invoice-review/pull/8)) had no separate review.
 

@@ -26,8 +26,9 @@ is lost on wrong payments.
 4. **The database has the last word.** It refuses two approved invoices with the same supplier and number, a decision without a
    name, and any edit or deletion in the history.
 
-The page also protects the person from approving something they have not seen. If somebody else changes the invoice, the
-decision is refused, and the page offers the current values. If a new problem appeared, the person sees it before deciding again.
+The page also helps the person avoid approving something they have not seen. If somebody else changes the invoice, the decision
+is refused, and the page offers the current values. If another check fails in the meantime, approval is refused until the person
+has seen it. [Two cases are not noticed](docs/architecture.md#protecting-a-decision).
 
 See [architecture](docs/architecture.md) for the diagrams and the data model.
 
@@ -39,14 +40,15 @@ You need Docker with Compose. No account and no API key.
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:3000> and add a sample. Use this address, because another program may answer on `localhost`. If the port is
-taken, run `APP_PORT=3001 docker compose up --build`. To delete all data, run `docker compose down --volumes`.
+Open <http://127.0.0.1:3000> and add a sample. Use this address, because another program may answer on `localhost`. If port
+3000 is taken, run `APP_PORT=3001 docker compose up --build`. The database uses port 15433; change it in the same way with `DB_PORT`,
+and use the same number in `TEST_DATABASE_URL` below. To delete all data, run `docker compose down --volumes`.
 
 | Sample | What it shows |
 |---|---|
 | `clean` | Everything matches |
 | `wrong-total` | The printed total is wrong. Approval needs a reason |
-| `duplicate` | The same supplier and number as `clean`. Add both to see the warning |
+| `duplicate` | The same supplier and number as `clean`. Add both to see the warning. Then approve one with a reason: the other can no longer be approved |
 | `injection` | Pale text asks for a false total and an approval. The stored answer ignores it because a person typed it, so this does not show how a model behaves |
 | `two-page-eur` | Two pages, in euros |
 | `messy-photo` | A simulated bad photo. The stored answer has a wrong total on purpose, so you can correct it |
@@ -89,7 +91,7 @@ npx playwright install --no-shell chromium
 npm run test:e2e
 ```
 
-They build the page, make their own database and use port 3100. To use your installed Google Chrome instead, skip the install and
+They build the page, make their own database and use port 3100 (change it with `E2E_PORT`). To use your installed Google Chrome instead, skip the install and
 run `E2E_CHANNEL=chrome npm run test:e2e`.
 
 The tests use a real PostgreSQL. They approve the same invoice twice at the same moment, kill a worker process in the middle of a
